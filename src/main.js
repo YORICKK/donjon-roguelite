@@ -604,8 +604,9 @@ const actions = {
   start() {
     const L = app.lobby;
     const seed = L.seed || randomSeed();
-    const players = Object.fromEntries(Object.entries(L.players || {}).filter(([, p]) => p.online !== false && p.classId));
-    upd({ status: 'playing', seed, game: createGame(seed, L.levelId || 1, players) });
+    // l'hôte qui lance est forcément là, même si sa présence n'a pas encore été rétablie
+    const players = Object.fromEntries(Object.entries(L.players || {}).filter(([uid, p]) => (p.online !== false || uid === app.uid) && p.classId));
+    upd({ status: 'playing', seed, game: createGame(seed, L.levelId || 1, players), [`players/${app.uid}/online`]: true });
   },
   toggleAuto() {
     app.auto = !app.auto;
@@ -621,7 +622,7 @@ const actions = {
     buzz(15);
     upd({ [`game/votes/${app.uid}`]: el.dataset.id });
   },
-  continue() { if (app.spinning) return; resolving = `${app.lobby.seed}|${app.lobby.game.roomIndex}|${app.lobby.game.round}|result`; doContinue(); },
+  continue() { if (app.spinning) return; resolving = `${app.lobby.seed}|${stepKey(app.lobby.game)}`; doContinue(); },
   relobby() {
     const patch = { status: 'lobby', game: null, seed: randomSeed() };
     for (const uid of Object.keys(app.lobby.players || {})) patch[`players/${uid}/ready`] = false;

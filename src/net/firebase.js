@@ -68,9 +68,13 @@ export const firebaseLobbies = {
   setupPresence(code, uid) {
     ensure();
     const onlineRef = ref(db, `lobbies/${code}/players/${uid}/online`);
-    onDisconnect(onlineRef).set(false);
-    set(onlineRef, true);
-    return () => onDisconnect(onlineRef).cancel();
+    // À chaque (re)connexion : on se remet « en ligne ». Sans ça, une coupure (appli en arrière-plan le temps
+    // d'envoyer l'invitation…) laissait le joueur « hors ligne » pour toujours, et il démarrait la partie mort.
+    const off = onValue(ref(db, '.info/connected'), (snap) => {
+      if (!snap.val()) return;
+      onDisconnect(onlineRef).set(false).then(() => set(onlineRef, true));
+    });
+    return () => { off(); onDisconnect(onlineRef).cancel(); };
   },
 };
 

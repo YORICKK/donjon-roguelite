@@ -136,8 +136,18 @@ await step('Multijoueur à 2 onglets : créer, rejoindre, prêts, lancer', async
   await click(guest, '[data-action="ready"]');
   await click(host, '[data-action="ready"]');
   await host.waitForSelector('[data-action="start"]:not([disabled])', { timeout: 5000 });
+  // régression : l'hôte marqué « hors ligne » (coupure réseau passagère) ne doit pas démarrer mort
+  await host.evaluate((c) => {
+    const k = `donjon:lobby:${c}`;
+    const L = JSON.parse(localStorage.getItem(k));
+    L.players[L.hostUid].online = false;
+    localStorage.setItem(k, JSON.stringify(L));
+    window.dispatchEvent(new StorageEvent('storage', { key: k }));
+  }, code);
+  await host.waitForTimeout(300);
   await click(host, '[data-action="start"]');
   await guest.waitForSelector('.lv', { timeout: 5000 });
+  if (await host.locator('.result-ko').count()) throw new Error('l’hôte démarre la partie mort');
   // l'invité vote, l'hôte aussi : la partie doit avancer chez les deux
   await click(guest, '[data-action="vote"]:not([disabled])');
   await click(host, '[data-action="vote"]:not([disabled])');
