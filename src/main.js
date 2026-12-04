@@ -17,7 +17,7 @@ import { esc } from './ui/dom.js';
 import { toast } from './ui/dom.js';
 import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel } from './ui/views.js';
 import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
-import { SKINS, skinUnlocked, unlockedSkins, currentSkin } from './data/skins.js';
+import { SKINS, skinUnlocked, unlockedSkins, currentSkin, skinWheel } from './data/skins.js';
 import { actionFor } from './scene/anim.js';
 import { chooseVote, pickBoon } from './core/autoplay.js';
 
@@ -97,12 +97,22 @@ function afterRender() {
     const ultSpins = raw.flatMap((x) => Object.values(x.ults || {}).map((u, k) => ({ uid: `${x.uid}:u${k}`, picks: Object.values(u.picks || {}) })));
     const allSpins = [...spins, ...ultSpins];
     const lines = ui.querySelector('[data-lines]');
+    // Roue 3D (Blender) : remplace la roue dessinée des héros ; la roue d'ulti reste dessinée
+    const use3d = scene.wheelsReady && isFightRoom(g);
+    wheelsEl.classList.toggle('w3d', use3d);
     if (app.animatedResult !== key) {
       app.animatedResult = key;
       app.spinning = key;
+      if (use3d) {
+        scene.showWheels(spins.map((s) => {
+          const p = app.lobby.players?.[s.uid] || {};
+          return { uid: s.uid, wheel: Object.values(g.party[s.uid]?.wheel || {}), skin: p.classId === 'mage' ? skinWheel(p.skin) : null };
+        }));
+      }
       lines.style.visibility = 'hidden';
       wheelsEl.querySelectorAll('[data-got]').forEach((x) => x.classList.add('hidden'));
       animateWheels(wheelsEl, spins, {
+        onSpin: (uid, k, idx, ms) => { if (use3d) scene.spinWheel(uid, idx, ms); },
         onStep: (uid, k) => {
           const el = ui.querySelector(`.spins [data-wheel="${CSS.escape(uid)}"]`)?.closest('.spin')?.querySelectorAll('[data-got]')[k];
           el?.classList.remove('hidden');
@@ -111,13 +121,19 @@ function afterRender() {
         },
         onDone: () => {
           if (app.spinning !== key) return;
+          // la roue se retire, puis le combat se joue (sorts, coups)
           const finish = () => {
             if (app.spinning !== key) return;
-            app.spinning = null;
-            render(); // affiche les lignes et les PV de l'ennemi
-            reactScene(g);
+            const wait = use3d ? scene.hideWheels() : 0;
+            setTimeout(() => {
+              if (app.spinning !== key) return;
+              app.spinning = null;
+              render(); // affiche les lignes et les PV de l'ennemi
+              reactScene(g);
+            }, wait);
           };
           if (!ultSpins.length) { finish(); return; }
+          if (use3d) scene.hideWheels();
           // ULTI ! la roue spéciale surgit puis enchaîne ses lancers
           const el = ui.querySelector('.spins');
           el?.querySelectorAll('.ult-spin').forEach((u) => { u.classList.remove('hidden'); u.classList.add('appear'); });
@@ -138,6 +154,7 @@ function afterRender() {
     } else if (app.spinning !== key) settleWheels(wheelsEl, allSpins);
     else { // re-rendu pendant l'animation : on montre le résultat final
       app.spinning = null;
+      if (use3d) scene.hideWheels();
       settleWheels(wheelsEl, allSpins);
       reactScene(g);
     }

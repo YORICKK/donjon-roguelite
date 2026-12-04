@@ -611,3 +611,6 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
   .wheel-editor .wheel { --size: min(270px, calc(100dvh - 110px)) !important; }
   .wheel-editor .wheel-side { min-width: 230px; }
 }
+/* Roue 3D en combat : la roue dessinée du héros disparaît (les pastilles des résultats restent) */
+.spins.w3d .spin:not(.ult-spin) > .wheel { display: none; }
+.spins.w3d .spin:not(.ult-spin) { min-height: 0; }

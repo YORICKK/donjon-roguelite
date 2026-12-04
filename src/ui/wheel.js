@@ -129,7 +129,7 @@ export function spinsDuration(result) {
  * Anime les lancers : spins = [{ uid, picks: [index…] }]. Toutes les roues tournent en même temps,
  * un lancer après l'autre. Appelle onStep(uid, k, idx) à chaque arrêt et onDone() à la fin.
  */
-export function animateWheels(root, spins, { onStep, onDone, duration = 1700, gap = 450 } = {}) {
+export function animateWheels(root, spins, { onStep, onDone, onSpin, duration = 1700, gap = 450 } = {}) {
   const els = spins.map((s) => ({ s, el: root.querySelector(`[data-wheel="${CSS.escape(s.uid)}"]`) })).filter((x) => x.el);
   const rounds = Math.max(0, ...spins.map((s) => s.picks.length));
   let k = 0;
@@ -140,6 +140,7 @@ export function animateWheels(root, spins, { onStep, onDone, duration = 1700, ga
       const idx = s.picks[k];
       const rot = el.querySelector('[data-rot]');
       if (idx === undefined || !rot) continue;
+      onSpin?.(s.uid, k, idx, duration);
       el.querySelectorAll('.seg.win').forEach((g) => g.classList.remove('win'));
       el.classList.add('spinning');
       const a = targetAngle(angles.get(s.uid) || 0, idx, duration < 1000 ? 2 : 4 + Math.floor(Math.random() * 2), Number(el.dataset.n) || 8);

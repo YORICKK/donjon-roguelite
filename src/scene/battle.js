@@ -12,6 +12,7 @@ import { ITEMS } from '../data/items.js';
 import { CLASSES } from '../data/classes.js';
 import { SKINS, DEFAULT_SKIN } from '../data/skins.js';
 import { spellLook } from '../data/spells.js';
+import { Wheels3D } from './wheel3d.js';
 
 // Emplacements (x, z) : le premier est au premier plan, au plus près du centre.
 const ALLY_SPOTS = [[-2.6, 0.6], [-4.0, -0.4], [-3.4, 1.6], [-5.2, 0.8]];
@@ -364,6 +365,7 @@ export function createBattleScene(canvas, hudRoot) {
     return look.kind === 'self' || look.kind === 'heal' ? 250 : look.kind === 'ray' ? 200 : look.kind === 'rain' ? 650 : 420;
   }
   const mixers = new Set();
+  const wheels3d = new Wheels3D(scene);
   function playSpellModel(node, from, to) {
     const obj = cloneModel(node);
     obj.position.copy(from).setY(0);
@@ -482,6 +484,7 @@ export function createBattleScene(canvas, hudRoot) {
     }
     if (lid?.userData.open) lid.rotation.z = THREE.MathUtils.lerp(lid.rotation.z, -1.2, dt * 5);
     for (const m of mixers) m.update(dt);
+    wheels3d.update(dt);
     arena.children.forEach((o) => { if (o.isLight && o.userData.flicker !== undefined) o.intensity = 5 * (0.85 + Math.sin(t * 9 + o.userData.flicker) * 0.1 + Math.sin(t * 23) * 0.05); });
     camera.position.copy(CAM_BASE);
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake * 0.5; shake = Math.max(0, shake - dt * 1.4); }
@@ -497,6 +500,11 @@ export function createBattleScene(canvas, hudRoot) {
 
   return {
     build, goToRoom, jumpTo, setRoomState, setParty, setHud, setBottomInset, playResult, playPets, cheer, flash, shakeHit,
+    get wheelsReady() { return wheels3d.ready; },
+    showWheels: (list) => wheels3d.show(list),
+    spinWheel: (uid, idx, ms) => wheels3d.spin(uid, idx, ms),
+    settleWheels: (spins) => wheels3d.settle(spins),
+    hideWheels: () => wheels3d.hide(),
     get current() { return current; },
     stats() {
       let lights = 0;
