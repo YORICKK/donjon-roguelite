@@ -54,10 +54,11 @@ const LB_KEY = 'donjon:leaderboard';
 const DUNGEONS_KEY = 'donjon:dungeons';
 const RAIDS_KEY = 'donjon:raids';
 export const localRaids = {
-  async publish(uid, dungeon) { const all = read(DUNGEONS_KEY) || {}; all[uid] = { ...dungeon, updatedAt: Date.now() }; write(DUNGEONS_KEY, all); },
+  async publish(id, dungeon) { const all = read(DUNGEONS_KEY) || {}; all[id] = { ...dungeon, updatedAt: Date.now() }; write(DUNGEONS_KEY, all); },
   async list(n = 20) {
-    return Object.entries(read(DUNGEONS_KEY) || {}).map(([uid, d]) => ({ uid, ...d })).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, n);
+    return Object.entries(read(DUNGEONS_KEY) || {}).map(([id, d]) => ({ id, uid: d.uid || id, ...d })).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, n);
   },
+  async beat(id, by) { const all = read(DUNGEONS_KEY) || {}; if (all[id]) { all[id] = { ...all[id], beaten: true, beatenBy: by, beatenAt: Date.now() }; write(DUNGEONS_KEY, all); } },
   async report(raid) {
     const all = read(RAIDS_KEY) || [];
     const id = `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

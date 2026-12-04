@@ -641,41 +641,78 @@ test('Maître du donjon : assaut déterministe, sorts rejouables, partie complè
   const hard = E.createAssault({ ...dungeon, diff: 'cauchemar' }, run.wave.heroes, 'x');
   assert.ok(hard.heroes[0].max > easy.heroes[0].max);
   // déblocages : un palier exige le précédent
-  assert.equal(D.unlockState({ souls: 99 }, 'tier3'), 'locked');
-  assert.equal(D.unlockState({ souls: 99, unlocks: { tier2: true } }, 'tier3'), 'buyable');
+  assert.equal(D.unlockState({ souls: 99 }, 'heart2'), 'locked');
+  assert.equal(D.unlockState({ souls: 99, unlocks: { heart1: true } }, 'heart2'), 'buyable');
 });
 
-test('Maître du donjon : nouveaux monstres à débloquer (boutique, capacités, modèles du mode normal)', async () => {
+test('Maître du donjon : boutique à niveaux, pièges à statuts, salle du Cœur et œufs', async () => {
   const E = await import('../src/dm/engine.js');
   const D = await import('../src/dm/data.js');
   const { ENEMIES } = await import('../src/data/events.js');
-  const news = Object.entries(D.MONSTERS).filter(([, d]) => d.unlock).map(([id]) => id);
-  assert.equal(news.length, 6);
-  for (const id of news) {
-    assert.ok(ENEMIES[id], id + ' absent du mode normal');
-    assert.ok(LEVELS.some((l) => l.enemies.includes(id)), id + ' n’apparaît dans aucun biome');
-    assert.equal(D.UNLOCKS[D.MONSTERS[id].unlock].monster, id);
+  // plus aucun monstre à débloquer en dehors des parties
+  assert.ok(Object.values(D.MONSTERS).every((d) => !d.unlock));
+  assert.ok(Object.values(D.UNLOCKS).every((u) => !u.monster && !/^tier/.test(u.name)));
+  for (const id of ['araignee', 'mimique', 'myconide', 'gargouille', 'diablotin', 'oeil_neant']) {
+    assert.ok(ENEMIES[id] && LEVELS.some((l) => l.enemies.includes(id)), id + ' absent du mode normal');
   }
-  // sans déblocage, jamais en boutique ; débloqués, ils y apparaissent même sans bestiaire
-  const seen = (meta) => {
-    const run = E.newRun(meta, 'shop-news');
+  // la boutique n'offre que les cartes de son niveau ; l'améliorer ouvre les suivantes (jamais les boss)
+  const seen = (level) => {
+    const run = E.newRun({}, 'shop-lv');
+    run.shopLevel = level;
     const ids = new Set();
-    for (let i = 0; i < 60; i++) { run.rerolls = i; run.night = 1 + (i % 12); E.rollShop(run); run.shop.forEach((x) => ids.add(x)); }
-    return ids;
+    for (let i = 0; i < 80; i++) { run.rerolls = i; E.rollShop(run); run.shop.forEach((x) => ids.add(x)); }
+    return [...ids];
   };
-  assert.ok(news.every((id) => !seen({}).has(id)));
-  const all = Object.fromEntries(news.map((id) => [D.MONSTERS[id].unlock, true]));
-  assert.ok(news.every((id) => seen({ unlocks: all }).has(id)));
-  assert.equal(D.unlockState({ souls: 99 }, 'm_mimique'), 'locked');
-  // capacités : le venin empoisonne, le regard terrifie, la gargouille encaisse
-  const one = (id) => ({ rooms: [{ s: [null, { id, star: 1 }, null] }], heart: { hp: 50, max: 50, atk: 5 }, spells: [], night: 1 });
-  const heroes = [{ name: 'A', classId: 'guerrier', level: 1 }];
-  for (const [id, key] of [['araignee', 'poison'], ['oeil_neant', 'fear'], ['diablotin', 'burn']]) {
-    const s = E.createAssault(one(id), heroes, 'trait-' + id);
+  assert.ok(seen(1).every((id) => D.cardDef(id).tier === 1));
+  const all = seen(4);
+  for (const t of [2, 3, 4]) assert.ok(all.some((id) => D.cardDef(id).tier === t), 'niveau ' + t + ' jamais en vente');
+  assert.ok(all.every((id) => !D.MONSTERS[id]?.boss));
+  const run = E.newRun({}, 'up');
+  run.gold = 3;
+  assert.equal(typeof E.upgradeShop(run), 'string');
+  run.gold = 100;
+  for (let k = 0; k < 3; k++) assert.equal(E.upgradeShop(run), null);
+  assert.equal(run.shopLevel, 4);
+  assert.equal(E.shopUpgradeCost(run), null);
+  // statuts : poison, gel (frappe 2× moins vite), brûlé (+30 % de dégâts subis)
+  const one = (id, heartRoom) => ({ rooms: [{ s: [id && D.TRAPS[id] ? { id, star: 1 } : null, id && D.MONSTERS[id] ? { id, star: 1 } : null, null] }], heart: { hp: 400, max: 400, atk: 5 }, spells: [], night: 1, heartRoom });
+  const heroes = [{ name: 'A', classId: 'guerrier', level: 1 }, { name: 'B', classId: 'mage', level: 1 }];
+  for (const [id, key] of [['aiguilles', 'poison'], ['givre', 'frost'], ['braises', 'burn'], ['araignee', 'poison'], ['oeil_neant', 'fear']]) {
+    const st = E.createAssault(one(id), heroes, 'st-' + id);
     let got = false;
-    while (!s.over && !got) { E.stepAssault(s); got = s.heroes.some((h) => h[key] > 0); s.events.length = 0; }
-    assert.ok(got, id + ' : effet ' + key + ' jamais appliqué');
+    while (!st.over && !got) { E.stepAssault(st); got = st.heroes.some((h) => h[key] > 0); st.events.length = 0; }
+    assert.ok(got, id + ' : statut ' + key + ' jamais appliqué');
   }
+  // brûlé : la fosse à pics (10 dégâts) fait 30 % de plus à un héros brûlé
+  const pitLoss = (burn) => {
+    const st = E.createAssault(one('pics'), heroes, 'pit');
+    st.heroes[0].burn = burn;
+    while (!st.events.some((e) => e.k === 'trap')) E.stepAssault(st);
+    return st.events.find((e) => e.k === 'hit' && String(e.a).startsWith('t')).n;
+  };
+  assert.equal(pitLoss(0), 9, 'fosse : 10 moins 1 d’armure');
+  assert.equal(pitLoss(30), 12, 'brûlé : 13 moins 1 d’armure');
+  // salle du Cœur : pièges permanents et boss éclos
+  const meta = { souls: 0, unlocks: { hr_pics: true, hr_givre: true, nest1: true, nest2: true }, nest: [{ egg: 'egg_araignee', nights: 10 }, { egg: 'egg_wyrm', nights: 3 }, { egg: 'egg_behemoth', nights: 99 }] };
+  const hr = D.heartRoomFor(meta);
+  assert.deepEqual(hr.bosses, ['reine_araignee'], 'seuls les œufs éclos des nids débloqués donnent un boss');
+  assert.deepEqual(hr.eggs, ['egg_wyrm']);
+  assert.deepEqual(hr.traps.sort(), ['hr_givre', 'hr_pics']);
+  const empty = { rooms: [{ s: [null, null, null] }], heart: { hp: 400, max: 400, atk: 5 }, spells: [], night: 1 };
+  const guarded = E.createAssault({ ...empty, heartRoom: hr }, heroes, 'heart');
+  assert.equal(guarded.monsters.filter((m) => m.boss).length, 1);
+  let trapped = false, bossHit = false;
+  while (!guarded.over) {
+    E.stepAssault(guarded);
+    for (const e of guarded.events) { if (e.k === 'heartTrap') trapped = true; if (e.k === 'hit' && e.b === guarded.monsters[0].u) bossHit = true; }
+    guarded.events.length = 0;
+  }
+  assert.ok(trapped && bossHit, 'les héros subissent les pièges du Cœur puis affrontent le gardien');
+  // les raids publient la salle du Cœur (sans tableaux imbriqués)
+  const pub = E.publishable(E.newRun({}, 'pub'), 'Testeur', 3, hr);
+  assert.deepEqual(pub.heartRoom.bosses, ['reine_araignee']);
+  // le donjon de l'ordinateur avancé a lui aussi des gardiens
+  assert.ok(E.aiDungeon('x', 12).heartRoom.bosses.length >= 1);
 });
 
 test('Copie de tuile : l’ulti est toujours proposé et le mode auto le choisit', async () => {

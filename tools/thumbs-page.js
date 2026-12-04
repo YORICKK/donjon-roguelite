@@ -97,10 +97,10 @@ export function subjects() {
     const e = ENEMIES[id] || {};
     return { name: e.model || `enemy_${id}`, look: e.look };
   };
-  for (const id of ['rat_geant', 'gobelin', 'squelette', 'spectre', 'ogre', 'salamandre', 'chevalier_vide', 'meduse', 'gardien_cristal', 'demon_lave', 'horreur_astrale', 'araignee', 'mimique', 'myconide', 'gargouille', 'diablotin', 'oeil_neant']) {
+  for (const id of ['rat_geant', 'gobelin', 'squelette', 'spectre', 'ogre', 'salamandre', 'chevalier_vide', 'meduse', 'gardien_cristal', 'demon_lave', 'horreur_astrale', 'araignee', 'mimique', 'myconide', 'gargouille', 'diablotin', 'oeil_neant', 'reine_araignee', 'behemoth', 'wyrm']) {
     S[id] = { parts: [enemy(id)], zoom: id === 'chevalier_vide' ? 0.8 : id === 'oeil_neant' ? 0.85 : 1 };
   }
-  const traps = { pics: ['trap_spikes'], filet: ['trap_net'], flammes: ['trap_flame'], rocher: ['trap_boulder'], gaz: ['trap_gas'], glyphe: ['trap_glyph'] };
+  const traps = { pics: ['trap_spikes'], filet: ['trap_net'], flammes: ['trap_flame'], rocher: ['trap_boulder'], gaz: ['trap_gas'], glyphe: ['trap_glyph'], aiguilles: ['trap_needles'], givre: ['trap_frost'], braises: ['trap_embers'] };
   for (const [id, names] of Object.entries(traps)) S[id] = { parts: names.map((name) => ({ name })), pitch: 0.55 };
   S.brasero = { parts: [{ name: 'obj_brazier' }] };
   S.autel = { parts: [{ name: 'altar' }] };
@@ -109,6 +109,10 @@ export function subjects() {
   S.gold = { parts: [{ name: 'lair_gold' }], pitch: 0.5 };
   S.ladder = { parts: [{ name: 'lair_ladder' }] };
   S.gate = { parts: [{ name: 'lair_gate' }] };
+  // œufs de boss (nids de la salle du Cœur)
+  S.egg_araignee = { parts: [{ name: 'egg_spider' }], pitch: 0.3 };
+  S.egg_behemoth = { parts: [{ name: 'egg_behemoth' }], pitch: 0.3 };
+  S.egg_wyrm = { parts: [{ name: 'egg_wyrm' }], pitch: 0.3 };
   const tint = (name, color, extra = {}) => ({ name, tint: color, ...extra });
   // Sorts du Maître du donjon
   S.sp_eboulement = { parts: [{ name: 'trap_boulder', scale: 0.8 }, { name: 'rubble', pos: [0.3, 0, 0.2] }, { name: 'rubble', pos: [-0.4, 0, -0.1], rot: [0, 2, 0] }], pitch: 0.35 };

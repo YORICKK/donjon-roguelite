@@ -418,7 +418,8 @@ export function createLair(container) {
       units.set(k, u);
       resetUnit(u);
     }));
-    for (const [k, u] of units) if (!seen.has(k)) { board.remove(u.obj); units.delete(k); }
+    for (const [k, u] of units) if (!seen.has(k) && !u.heartBoss) { board.remove(u.obj); units.delete(k); }
+    syncHeart(force);
   }
   function resetUnit(u) {
     u.alive = true; u.lunge = 0; u.hitT = 0; u.deadT = 0; u.used = false;
@@ -521,6 +522,7 @@ export function createLair(container) {
         if (u) fx.burst(at(u.obj, 0.8), 0xffd36b, { count: 30, up: 3, life: 1.2 });
       } else if (e.k === 'spell') playSpell(e);
       else if (e.k === 'heartReached') { shake = 0.3; }
+      else if (e.k === 'heartTrap') playHeartTrap(e.id);
       else if (e.k === 'end' && !e.dmWin) { fx.burst(heartPos(), 0xff2040, { count: 80, speed: 6, life: 1.5 }); shake = 0.8; if (heartObj) heartObj.visible = false; }
     }
   }
@@ -536,6 +538,9 @@ export function createLair(container) {
     else if (e.id === 'rocher') { u.rollT = 1; u.rollFrom = u.obj.position.clone(); u.rollTo = front ? front.obj.position.clone() : u.obj.position.clone(); }
     else if (e.id === 'gaz') { for (let k = 0; k < 3; k++) setTimeout(() => fx.burst(at(u.obj, 0.5), 0x7ccf5a, { count: 30, speed: 1.5, up: 2, gravity: 0.5, life: 1.6, size: 0.3 }), k * 200); }
     else if (e.id === 'filet') { u.netT = 1; heroGroup().forEach((h) => fx.ring(at(h.obj, 0.05), 0xcab27a, { radius: 0.8 })); }
+    else if (e.id === 'aiguilles') { if (front) { fx.projectile(pos, at(front.obj, 0.8), 0x7ccf5a, { duration: 0.2, size: 0.12 }); fx.burst(at(front.obj, 0.8), 0x7ccf5a, { count: 16, speed: 1.5 }); } fx.burst(pos, 0x9a9a9a, { count: 10 }); }
+    else if (e.id === 'givre') { fx.ring(pos, 0x9ad8ff, { radius: 2.2 }); heroGroup().forEach((h) => fx.burst(at(h.obj, 0.8), 0xcfeeff, { count: 18, speed: 1.5, up: 1, gravity: 0.3, life: 1.2 })); flash.color.set(0x9ad8ff); flash.intensity = 4; flash.position.copy(at(u.obj, 2)); }
+    else if (e.id === 'braises') { for (let k = 0; k < 3; k++) setTimeout(() => fx.burst(at(u.obj, 0.3), 0xff6a10, { count: 26, speed: 2.5, up: 5, gravity: 3, life: 0.9 }), k * 110); heroGroup().forEach((h) => fx.burst(at(h.obj, 0.5), 0xff8a2a, { count: 12, up: 3, gravity: 1, life: 0.8 })); }
     else if (e.id === 'glyphe') { fx.ring(pos, 0x4a8cff, { radius: 2 }); fx.burst(pos, 0x4a8cff, { count: 30, up: 4, gravity: 0, life: 1 }); }
     shake = Math.max(shake, 0.15);
   }
@@ -581,7 +586,7 @@ export function createLair(container) {
       if (digInfo) html += `<button class="lair-dig" data-act="dig" data-k="dig">⛏️ Creuser<br><b>💰 ${digInfo.cost}</b></button>`;
       html += '<div class="lair-bar heart" data-k="heartbar"></div>';
     } else if (state) {
-      for (const h of state.heroes) html += `<div class="lair-bar hero ${h.champion ? 'champ' : ''}" data-k="${h.u}"><span>${h.name}</span><i></i></div>`;
+      for (const h of state.heroes) html += `<div class="lair-bar hero ${h.champion ? 'champ' : ''}" data-k="${h.u}"><span>${h.name}</span><em></em><i></i></div>`;
       for (const m of state.monsters) html += `<div class="lair-bar foe" data-k="${m.u}"><i></i></div>`;
       html += '<div class="lair-bar heart" data-k="heartbar"><i></i></div>';
     }
@@ -615,6 +620,9 @@ export function createLair(container) {
         pos = at(h.obj, h.champion ? 2.6 : 2.25);
         el.classList.toggle('dead', !sh.alive);
         el.querySelector('i').style.width = `${(100 * sh.hp) / sh.max}%`;
+        const stx = (sh.burn > 0 ? '🔥' : '') + (sh.poison > 0 ? '☠️' : '') + (sh.frost > 0 ? '❄️' : '') + (sh.stun > 0 ? '💫' : '');
+        const em = el.querySelector('em');
+        if (em && em.textContent !== stx) em.textContent = stx;
       } else if (k[0] === 'm') {
         const u = units.get(k.slice(1));
         const sm = state?.monsters.find((x) => x.u === k);
@@ -637,7 +645,68 @@ export function createLair(container) {
     }
   }
   let heartInfo = { hp: 1, max: 1 };
-  function setHeart(h) { heartInfo = { hp: h.hp, max: h.max }; if (heartObj) heartObj.visible = h.hp > 0; }
+  // ---------- Salle du Cœur : boss éclos, œufs en incubation, pièges permanents ----------
+  let heartRoom = { bosses: [], eggs: [], traps: [] }, heartSig = '';
+  const heartDeco = new THREE.Group();
+  board.add(heartDeco);
+  const HEART_TRAP_MODEL = { hr_pics: 'trap_spikes', hr_venin: 'trap_needles', hr_givre: 'trap_frost', hr_feu: 'trap_embers' };
+  const EGG_MODEL = { egg_araignee: 'egg_spider', egg_behemoth: 'egg_behemoth', egg_wyrm: 'egg_wyrm' };
+  const BOSS_SCALE = { reine_araignee: 1.9, behemoth: 1.6, wyrm: 1.5 };
+  const BOSS_SPOT = [[-0.45, 0.5], [0.3, -0.95], [-1.25, -0.55]]; // (x vers le Cœur, z)
+  const EGG_SPOT = [[2.45, 0.9], [2.55, -0.85], [-2.3, -1.2]];
+  let eggs = [];
+  function setHeart(h, room) {
+    heartInfo = { hp: h.hp, max: h.max };
+    if (heartObj) heartObj.visible = h.hp > 0;
+    if (room) { heartRoom = room; syncHeart(); }
+  }
+  function syncHeart(force = false) {
+    if (!kit || !nRooms) return;
+    const sig = JSON.stringify([nRooms, heartRoom.bosses, heartRoom.eggs, heartRoom.traps]);
+    if (sig === heartSig && !force) return;
+    heartSig = sig;
+    for (const [k, u] of units) if (u.heartBoss) { board.remove(u.obj); units.delete(k); }
+    heartDeco.clear();
+    eggs = [];
+    const c = cellInfo(Math.min(nRooms, MAX_ROOMS));
+    (heartRoom.bosses || []).slice(0, 3).forEach((id, k) => {
+      const u = makeMonster(id, 1);
+      u.base = (BOSS_SCALE[id] || 1.5) * 0.95;
+      const pos = new THREE.Vector3(c.x + c.dir * BOSS_SPOT[k][0], c.y, BOSS_SPOT[k][1]);
+      u.obj.rotation.y = -c.dir * Math.PI / 2 + c.dir * 0.35;
+      u.obj.position.copy(pos);
+      board.add(u.obj);
+      const key = `${nRooms}_${k}`;
+      Object.assign(u, { key, sig: 'boss', kind: 'monster', id, star: 1, room: nRooms, slot: k, home: pos.clone(), dir: c.dir, hp: 1, max: 1, alive: true, heartBoss: true });
+      units.set(key, u);
+      resetUnit(u);
+    });
+    (heartRoom.eggs || []).slice(0, 3).forEach((id, k) => {
+      const name = EGG_MODEL[id] || id;
+      const o = piece(name);
+      if (!o) return;
+      o.position.set(c.x + c.dir * EGG_SPOT[k][0], c.y, EGG_SPOT[k][1]);
+      o.scale.setScalar(0.75);
+      o.rotation.y = k * 1.3;
+      heartDeco.add(o);
+      eggs.push({ shell: o.getObjectByName(`${name}_shell`), ph: k * 1.7 });
+    });
+    (heartRoom.traps || []).forEach((id, k) => {
+      const o = piece(HEART_TRAP_MODEL[id]);
+      if (!o) return;
+      o.position.set(c.x + c.dir * (-2.25 + k * 0.85), c.y, 1.15);
+      o.scale.setScalar(0.5);
+      heartDeco.add(o);
+    });
+  }
+  function playHeartTrap(id) {
+    const col = { hr_pics: 0xbbbbbb, hr_venin: 0x7ccf5a, hr_givre: 0x9ad8ff, hr_feu: 0xff7a1a }[id] || 0xffffff;
+    for (const h of heroGroup()) {
+      fx.burst(at(h.obj, 0.3), col, { count: 18, speed: 2.5, up: 3, gravity: 2, life: 0.9 });
+      fx.ring(at(h.obj, 0.05), col, { radius: 1 });
+    }
+    shake = Math.max(shake, 0.35);
+  }
 
   // ---------- Début / fin d'assaut ----------
   function startAssault(s) {
@@ -716,6 +785,7 @@ export function createLair(container) {
       } else if (u.netT > 0) u.netT = Math.max(0, u.netT - dt);
       if (u.id === 'brasero') u.obj.children.forEach((c) => { if (c.name === 'obj_brazier_coals') c.scale.y = 0.35 * (1 + Math.sin(t * 7) * 0.08); });
     }
+    for (const e of eggs) if (e.shell) { const w = Math.max(0, Math.sin(t * 0.8 + e.ph)) ** 10; e.shell.rotation.z = Math.sin(t * 22) * 0.1 * w; }
     // Cœur qui bat
     if (heartCore) {
       const beat = 1 + Math.max(0, Math.sin(t * 3.2)) ** 6 * 0.12 + heartHit * 0.15;

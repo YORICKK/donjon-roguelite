@@ -295,6 +295,13 @@ input:focus, select:focus, button:focus-visible, .btn:focus-visible { outline: 2
 .dm-modal { background: rgba(8, 6, 4, 0.6); }
 .dm-unlock.owned { background: rgba(44, 106, 87, 0.14); box-shadow: inset 0 0 0 1.5px var(--verdigris), 2px 3px 0 var(--ink-line); }
 .dm-unlock.buyable { box-shadow: inset 0 0 0 2px var(--rubric), 2px 3px 0 var(--ink-line); }
+.dm-unlock-h { font-family: var(--font-title); font-weight: 400; color: var(--rubric); border-bottom: 1px solid var(--ink-line); padding-bottom: 2px; }
+.dm-nest { background: rgba(255, 250, 235, 0.35); border: 1px solid var(--ink-line); border-radius: 2px; box-shadow: 2px 3px 0 var(--ink-line); }
+.dm-nest.hatched { background: rgba(165, 40, 26, 0.1); box-shadow: inset 0 0 0 2px var(--rubric), 2px 3px 0 var(--ink-line); }
+.dm-nest-bar { background: rgba(31, 22, 14, 0.18); border-radius: 1px; }
+.dm-nest-bar i { background: repeating-linear-gradient(-55deg, var(--verdigris) 0 3px, #3f8a72 3px 5px); }
+.dm-shoplv small { color: var(--rubric); }
+.dm-shopup b { color: var(--rubric); }
 .lair-slot { border: 1.6px dashed var(--paper-hi); background: rgba(20, 14, 9, 0.55); color: var(--paper-hi); font-family: var(--font-title); }
 .lair-slot.full { border: 1.2px solid var(--ink-line); background: var(--paper); color: var(--ink-line); }
 .lair-slot .st { color: var(--rubric); }

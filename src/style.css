@@ -719,6 +719,21 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .dm-card.empty { border-style: dashed; border-color: #3a2a18; background: rgba(0, 0, 0, 0.25); }
 .dm-reroll { width: 46px; height: 56px; display: grid !important; padding: 0 !important; font-size: 1.1rem !important; line-height: 1; }
 .dm-reroll small { font-size: 0.6rem; }
+.dm-shoplv { display: inline-flex; align-items: center; gap: 2px; margin-top: 4px; font-size: 0.85rem; letter-spacing: 0; text-transform: none; }
+.dm-shoplv small { font-size: 0.58rem; font-weight: 800; color: var(--gold-hi); }
+.dm-shopup { width: 64px; height: 56px; display: grid !important; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; padding: 1px 2px !important; gap: 0 !important; font-size: 0.95rem !important; line-height: 1.05; }
+.dm-shopup small { font-size: 0.55rem; font-weight: 700; text-align: center; }
+.dm-shopup b { font-size: 0.62rem; }
+.dm-unlock-h { margin: 10px 0 4px; font-size: 0.95rem; }
+.dm-nests { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 5px; }
+.dm-nest { position: relative; display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 6px; min-height: 52px; padding: 5px 8px 9px; font-size: 0.78rem; line-height: 1.15; border: 1px solid #5a4128; border-radius: 8px; background: rgba(0, 0, 0, 0.25); }
+.dm-nest .ic { width: 40px; height: 40px; }
+.dm-nest.locked, .dm-nest.empty { grid-template-columns: auto 1fr; font-size: 1.2rem; opacity: 0.7; }
+.dm-nest.locked span, .dm-nest.empty span { font-size: 0.75rem; }
+.dm-nest.hatched { border-color: var(--gold); box-shadow: 0 0 8px rgba(227, 178, 90, 0.35); }
+.dm-nest-bar { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 4px; border-radius: 2px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.dm-nest-bar i { display: block; height: 100%; background: #7ccf5a; }
+.lair-bar.hero em { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 0.6rem; white-space: nowrap; letter-spacing: -1px; text-shadow: 0 1px 2px #000; }
 .dm-bottom { position: absolute; }
 .dm-info { position: absolute; right: 0; bottom: calc(100% + 6px); width: min(320px, 60vw); display: flex; flex-direction: column; gap: 1px; font-size: 0.78rem; line-height: 1.2; padding: 6px 10px; background: rgba(14, 9, 6, 0.94); border: 1px solid #8a6a3a; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6); }
 .dm-info.hint { background: rgba(14, 9, 6, 0.75); border-color: #5a4128; width: auto; max-width: 60vw; }
@@ -797,6 +812,7 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 @media (max-height: 420px) {
   .dm-card { width: 58px; height: 46px; }
   .dm-reroll { height: 46px; }
+  .dm-shopup { height: 46px; width: 56px; }
   .dm-title h1 { font-size: 1.5rem; }
 }
 .dm-diff-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 8px; }

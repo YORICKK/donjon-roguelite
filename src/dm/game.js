@@ -2,8 +2,8 @@
 // main.js appelle openDungeonMaster(ctx) ; ce module gère ensuite son propre écran jusqu'au retour au menu.
 import { createLair } from '../scene/lair.js';
 import { DT, newRun, buy, reroll, place, unplace, sell, dig, digCost, repair, findCard, endNight, soulsFor,
-  createAssault, stepAssault, castSpell, assaultResult, runAssault, publishable, aiDungeon, raidHeroes, mergeAll } from './engine.js';
-import { UNLOCKS, unlockState, MAX_ROOMS, SLOTS, maxTier, availableSpells, hasUnlock, CARD_KIND } from './data.js';
+  createAssault, stepAssault, castSpell, assaultResult, runAssault, publishable, aiDungeon, raidHeroes, mergeAll, upgradeShop } from './engine.js';
+import { UNLOCKS, unlockState, MAX_ROOMS, SLOTS, availableSpells, hasUnlock, CARD_KIND, EGGS, nestSlots, heartRoomFor, RETIRED_UNLOCKS, SHOP_LEVELS } from './data.js';
 import { renderHome, renderHelp, renderBuild, renderAssault, patchAssault, renderNightEnd, renderRunEnd, renderUnlocks, renderRaids, renderRaidEnd, renderDiff } from './ui.js';
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
@@ -26,6 +26,16 @@ export function openDungeonMaster(ctx) {
   const meta = profile.dmMode || (profile.dmMode = { souls: 0, unlocks: {}, best: 0, runs: 0, wins: 0, captives: [] });
   // anciens captifs (première version du mode) : on les garde
   if (!meta.migrated) { meta.captives = [...(meta.captives || []), ...Object.values(profile.dm?.captives || {})].slice(-12); meta.migrated = true; }
+  // boutique à niveaux : les anciens bestiaires et monstres à débloquer sont remboursés
+  if (!meta.v3) {
+    let refund = 0;
+    for (const [id, cost] of Object.entries(RETIRED_UNLOCKS)) if (meta.unlocks?.[id]) { refund += cost; delete meta.unlocks[id]; }
+    meta.souls = (meta.souls || 0) + refund;
+    meta.v3 = true;
+    if (meta.run) { meta.run.shopLevel = meta.run.shopLevel || Math.min(4, meta.run.tier || 1); delete meta.run.tier; delete meta.run.extra; }
+    if (refund) setTimeout(() => ctx.toast(`👻 Les bestiaires sont remplacés par la boutique à niveaux : ${refund} âmes vous sont rendues.`), 600);
+  }
+  meta.nest = meta.nest || [];
   const st = { view: 'home', meta, run: meta.run || null, sel: null, speed: 1, paused: false, modal: null };
   let saveTimer = null;
   const save = (now = false) => {
@@ -66,15 +76,27 @@ export function openDungeonMaster(ctx) {
       });
     } else if (st.view !== 'assault') lair.setBuild({ on: false });
   }
-  function showDungeon(rooms, heart) {
+  function showDungeon(rooms, heart, heartRoom = heartRoomFor(meta)) {
+    lair.setHeart(heart, heartRoom);
     lair.setRooms(rooms);
-    lair.setHeart(heart);
+  }
+  /** Une nuit tenue fait avancer l'incubation des œufs (toutes parties confondues). */
+  function incubate() {
+    const hatched = [];
+    meta.nest.slice(0, nestSlots(meta)).forEach((e) => {
+      if (!e || !EGGS[e.egg]) return;
+      const need = EGGS[e.egg].need;
+      if (e.nights >= need) return;
+      e.nights += 1;
+      if (e.nights >= need) hatched.push(EGGS[e.egg]);
+    });
+    return hatched;
   }
   function home() {
     stopAssault();
     st.view = 'home'; st.modal = null; st.sel = null;
     if (st.run && !st.run.over) showDungeon(st.run.rooms, st.run.heart);
-    else showDungeon(aiDungeon('accueil', 6).rooms, { hp: 1, max: 1 });
+    else showDungeon(aiDungeon('accueil', 6).rooms, { hp: 1, max: 1 }, heartRoomFor(meta));
     lair.overview(-1, 1);
     render();
   }
@@ -96,7 +118,7 @@ export function openDungeonMaster(ctx) {
     render();
     if (reframe) requestAnimationFrame(() => requestAnimationFrame(() => lair.overview(0, Math.min(2, Math.floor(st.run.rooms.length / 3) + 1))));
   }
-  const refresh = () => { lair.setRooms(st.run.rooms); lair.setHeart(st.run.heart); save(); render(); };
+  const refresh = () => { lair.setHeart(st.run.heart, heartRoomFor(meta)); lair.setRooms(st.run.rooms); save(); render(); };
   function announceMerges(merged) {
     for (const m of merged || []) toast(`✨ Fusion ! ${'★'.repeat(m.star)}`);
   }
@@ -147,7 +169,8 @@ export function openDungeonMaster(ctx) {
       st.nightCaptives = res.captives;
       meta.captives = [...(meta.captives || []), ...res.captives].slice(-12);
       st.merged = [];
-      if (res.dmWin) publish();
+      st.hatched = res.dmWin ? incubate() : [];
+      if (res.dmWin) publish(entry.night);
       if (st.run.over) endRun();
       save(true);
       st.modal = 'nightEnd';
@@ -168,10 +191,13 @@ export function openDungeonMaster(ctx) {
     const canBuy = Object.keys(UNLOCKS).filter((id) => unlockState(meta, id) === 'buyable').map((id) => UNLOCKS[id].name).slice(0, 3).join(', ');
     st.runEnd = { won: run.won, night: run.night, nights, kills: run.kills, souls, total: meta.souls, record, shards, canBuy };
   }
-  function publish() {
+  /** Chaque nuit tenue est publiée pour les raids ; on garde les 3 dernières de chaque partie (nuit modulo 3). */
+  function publish(night) {
     if (!ctx.raids) return;
-    ctx.raids.publish(ctx.uid, publishable(st.run, ctx.name, Math.max(meta.best || 0, st.run.night - 1)))
-      .catch((e) => console.warn('Publication du donjon impossible', e));
+    const runKey = String(st.run.seed).split('-').pop().replace(/[^a-z0-9]/gi, '').slice(0, 16) || 'run';
+    const id = `${ctx.uid}_${runKey}_${night % 3}`;
+    const data = { ...publishable(st.run, ctx.name, night, heartRoomFor(meta)), uid: ctx.uid, run: runKey, night, beaten: false };
+    ctx.raids.publish(id, data).catch((e) => console.warn('Publication du donjon impossible', e));
   }
 
   // ---------- Raids ----------
@@ -183,16 +209,31 @@ export function openDungeonMaster(ctx) {
     st.raidTargets = null;
     st.raidReports = null;
     render();
-    // deux donjons de l'ordinateur : un avant-poste abordable et une forteresse à la mesure de votre record
-    const hard = Math.max(4, Math.min(12, (meta.best || 0) + 2));
-    const ai = [
-      { ...aiDungeon(`ia-a-${todayKey()}`, 2), name: 'Avant-poste gobelin', level: 2 },
-      { ...aiDungeon(`ia-f-${todayKey()}`, hard), name: 'Forteresse de l’ordinateur', level: hard },
-    ];
+    // deux donjons de l'ordinateur : un avant-poste abordable et une forteresse à la mesure de votre record ;
+    // un donjon vaincu laisse la place au suivant
+    const hard = Math.max(4, Math.min(14, (meta.best || 0) + 2));
+    const beatenAi = meta.aiBeaten || {};
+    const aiPick = (kind, name, level) => {
+      for (let k = 0; k < 50; k++) {
+        const key = `ia-${kind}-${todayKey()}-${k}`;
+        if (!beatenAi[key]) return { ...aiDungeon(key, level + Math.min(4, k)), name: k ? `${name} ${'I'.repeat(Math.min(3, k)) || ''}`.trim() : name, level: level + Math.min(4, k), aiKey: key };
+      }
+      return null;
+    };
+    const ai = [aiPick('a', 'Avant-poste gobelin', 2), aiPick('f', 'Forteresse de l’ordinateur', hard)].filter(Boolean);
+    let players = [];
     try {
-      const list = await ctx.raids.list(20);
-      st.raidTargets = [...ai, ...list.filter((d) => d.uid !== ctx.uid && Array.isArray(d.rooms) && d.heart)];
-    } catch (e) { console.warn(e); st.raidTargets = ai; }
+      const list = await ctx.raids.list(80);
+      // une partie = au plus ses 3 dernières nuits ; on propose la plus récente encore invaincue
+      const byRun = new Map();
+      for (const d of list) {
+        if (d.beaten || d.uid === ctx.uid || !Array.isArray(d.rooms) || !d.heart) continue;
+        const key = `${d.uid}|${d.run || ''}`;
+        if (!byRun.has(key) || (d.updatedAt || 0) > (byRun.get(key).updatedAt || 0)) byRun.set(key, d);
+      }
+      players = [...byRun.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
+    } catch (e) { console.warn(e); }
+    st.raidTargets = [...players, ...ai];
     try { st.raidReports = (await ctx.raids.reportsFor(ctx.uid, 20)).filter((r) => r.v === 2); } catch (e) { console.warn(e); st.raidReports = []; }
     if (st.modal === 'raids') render();
   }
@@ -202,11 +243,11 @@ export function openDungeonMaster(ctx) {
     const chosen = (st.raidPick || []).map((k) => caps[k]).filter(Boolean);
     if (!target || !chosen.length) return;
     const seed = `raid-${ctx.uid}-${Date.now().toString(36)}`;
-    const dungeon = { ...target, heart: { ...target.heart, hp: target.heart.max } };
+    const dungeon = { ...target, heart: { ...target.heart, hp: target.heart.max }, heartRoom: target.heartRoom || {} };
     st.raidTarget = target;
     st.raidChosen = chosen;
     st.raidSeed = seed;
-    showDungeon(dungeon.rooms, dungeon.heart);
+    showDungeon(dungeon.rooms, dungeon.heart, dungeon.heartRoom);
     lair.overview(0);
     startAssault(createAssault(dungeon, raidHeroes(chosen), seed, { ai: true, raid: true }), 'raid');
   }
@@ -220,10 +261,13 @@ export function openDungeonMaster(ctx) {
     meta.captives = [...caps.filter((_, i) => !(st.raidPick || []).includes(i)), ...back];
     const souls = win ? 5 + Math.floor((target.level || 1) / 3) : 1;
     meta.souls = (meta.souls || 0) + souls;
+    // un donjon vaincu disparaît de la liste des raids
+    if (win && target.ai && target.aiKey) meta.aiBeaten = { ...(meta.aiBeaten || {}), [target.aiKey]: true };
+    if (win && !target.ai && target.id) ctx.raids.beat?.(target.id, ctx.uid).catch((e) => console.warn('Donjon vaincu non signalé', e));
     if (!target.ai && target.uid) {
       ctx.raids.report({
         v: 2, attacker: ctx.uid, attackerName: ctx.name.slice(0, 16), defender: target.uid, seed: st.raidSeed,
-        dungeon: { rooms: target.rooms, heart: target.heart, spells: target.spells || [], night: target.night || 1 },
+        dungeon: { rooms: target.rooms, heart: target.heart, spells: target.spells || [], night: target.night || 1, heartRoom: target.heartRoom || {} },
         heroes: chosen, dmWin: s.dmWin, depth: Math.max(0, s.cur), total: s.nRooms,
       }).catch((e) => console.warn('Rapport de raid non envoyé', e));
     }
@@ -248,8 +292,9 @@ export function openDungeonMaster(ctx) {
     if (!r?.dungeon) return;
     const dungeon = { ...r.dungeon, rooms: Object.values(r.dungeon.rooms || {}).map((x) => ({ s: Object.values(x.s || {}).map((c) => c || null) })) };
     dungeon.heart = { ...dungeon.heart, hp: dungeon.heart.max };
+    dungeon.heartRoom = r.dungeon.heartRoom ? { ...r.dungeon.heartRoom, bosses: Object.values(r.dungeon.heartRoom.bosses || {}), traps: Object.values(r.dungeon.heartRoom.traps || {}) } : {};
     st.report = r;
-    showDungeon(dungeon.rooms, dungeon.heart);
+    showDungeon(dungeon.rooms, dungeon.heart, dungeon.heartRoom);
     lair.overview(0);
     startAssault(createAssault(dungeon, raidHeroes(Object.values(r.heroes || {})), r.seed, { ai: true, raid: true }), 'report');
   }
@@ -277,10 +322,30 @@ export function openDungeonMaster(ctx) {
       if (s === 'poor') { toast('👻 Pas assez d’âmes.'); return; }
       meta.souls -= UNLOCKS[id].cost;
       meta.unlocks = { ...(meta.unlocks || {}), [id]: true };
-      // une partie en cours profite tout de suite des nouveaux monstres et sorts
-      if (st.run && !st.run.over) { st.run.tier = maxTier(meta); st.run.spells = availableSpells(meta); }
+      // une partie en cours profite tout de suite des nouveaux sorts et de la salle du Cœur
+      if (st.run && !st.run.over) {
+        st.run.spells = availableSpells(meta);
+        if (id === 'shop2') st.run.shopDiscount = 2;
+        if (id === 'heart3') { st.run.heart.max += 10; st.run.heart.hp += 10; }
+      }
+      showDungeon(st.run && !st.run.over ? st.run.rooms : aiDungeon('accueil', 6).rooms, st.run && !st.run.over ? st.run.heart : { hp: 1, max: 1 });
       save(true);
       toast(`📜 ${UNLOCKS[id].name} débloqué !`);
+      render();
+    },
+    buyEgg(el) {
+      const egg = EGGS[el.dataset.id];
+      if (!egg) return;
+      const slots = nestSlots(meta);
+      const free = Array.from({ length: slots }, (_, i) => i).find((i) => !meta.nest[i]);
+      if (!slots) { toast('🥚 Débloquez d’abord un nid dans la salle du Cœur.'); return; }
+      if (free === undefined) { toast('🥚 Tous les nids sont occupés.'); return; }
+      if ((meta.souls || 0) < egg.cost) { toast('👻 Pas assez d’âmes.'); return; }
+      meta.souls -= egg.cost;
+      meta.nest[free] = { egg: el.dataset.id, nights: 0 };
+      save(true);
+      toast(`🥚 ${egg.name} déposé dans le nid : il éclora après ${egg.need} nuits tenues.`);
+      showDungeon(st.run && !st.run.over ? st.run.rooms : aiDungeon('accueil', 6).rooms, st.run && !st.run.over ? st.run.heart : { hp: 1, max: 1 });
       render();
     },
     raids: openRaids,
@@ -313,6 +378,13 @@ export function openDungeonMaster(ctx) {
       refresh();
     },
     reroll() { const e = reroll(st.run); if (e) toast(e); refresh(); },
+    upgradeShop() {
+      const e = upgradeShop(st.run);
+      if (e) { toast(e); return; }
+      const L = SHOP_LEVELS[st.run.shopLevel - 1];
+      toast(`${L.icon} Boutique améliorée : ${L.name} ! De nouvelles cartes sont en vente.`);
+      refresh();
+    },
     pick(el) {
       const f = findCard(st.run, el.dataset.uid);
       st.sel = st.sel?.card.uid === el.dataset.uid ? null : f ? { where: f.where, card: f.card } : null;
@@ -344,7 +416,7 @@ export function openDungeonMaster(ctx) {
       if (run.bench.length && !st.confirmFight) { st.confirmFight = true; toast(`Il reste ${run.bench.length} carte${run.bench.length > 1 ? 's' : ''} en réserve : touchez encore pour lancer la nuit.`); return; }
       st.confirmFight = false;
       st.sel = null;
-      const dungeon = { rooms: run.rooms, heart: run.heart, spells: run.spells, night: run.night, diff: run.diff };
+      const dungeon = { rooms: run.rooms, heart: run.heart, spells: run.spells, night: run.night, diff: run.diff, heartRoom: heartRoomFor(meta) };
       startAssault(createAssault(dungeon, run.wave.heroes, `${run.seed}|n${run.night}`, { mana: run.manaStart }), 'night');
     },
     nextNight() { st.modal = null; toBuild(true); },

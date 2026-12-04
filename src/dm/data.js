@@ -13,7 +13,7 @@ export const SHOP_SIZE = 5;
 export const MANA_MAX = 10;
 
 /**
- * Monstres. hp/atk au rang ★1, cd : secondes entre deux coups. tier : palier de déblocage (1 = de base).
+ * Monstres. hp/atk au rang ★1, cd : secondes entre deux coups. tier : niveau de boutique requis (1 à 4, voir SHOP_LEVELS).
  * model : modèle Blender (enemies.glb). trait : capacité spéciale (voir engine.js).
  */
 export const MONSTERS = {
@@ -28,23 +28,29 @@ export const MONSTERS = {
   gardien_cristal: { name: 'Gardien de cristal', icon: '💠', tier: 3, cost: 9, hp: 92, atk: 7, cd: 1.8, armor: 3, trait: 'thorns', desc: 'Épines : renvoie 30 % des dégâts reçus.' },
   demon_lave: { name: 'Démon de lave', icon: '😈', tier: 4, cost: 10, hp: 78, atk: 11, cd: 1.6, trait: 'aura', desc: 'Fournaise : brûle tous les héros de la salle (2/s).' },
   horreur_astrale: { name: 'Horreur astrale', icon: '🐙', tier: 4, cost: 12, hp: 88, atk: 12, cd: 1.9, trait: 'cleave', desc: 'Tentacules : frappe tous les héros à la fois.' },
-  // Monstres à débloquer un par un dans le Grimoire (unlock) : disponibles dès qu'ils sont débloqués, quel que soit le bestiaire.
-  araignee: { name: 'Araignée des cryptes', icon: '🕷️', tier: 1, cost: 3, hp: 16, atk: 3, cd: 0.9, trait: 'venom', unlock: 'm_araignee', desc: 'Venin : empoisonne sa cible (2 dégâts/s pendant 4 s).' },
-  myconide: { name: 'Myconide', icon: '🍄', tier: 2, cost: 4, hp: 32, atk: 3, cd: 1.4, trait: 'spores', unlock: 'm_myconide', desc: 'Spores : soigne les autres monstres de la salle (2 PV/s).' },
-  mimique: { name: 'Mimique', icon: '📦', tier: 2, cost: 5, hp: 40, atk: 7, cd: 1.5, trait: 'ambush', unlock: 'm_mimique', desc: 'Embuscade : les héros la fouillent 2 s, puis son premier coup fait triple dégâts.' },
-  diablotin: { name: 'Diablotin', icon: '😈', tier: 3, cost: 6, hp: 30, atk: 6, cd: 1.0, trait: 'sly', unlock: 'm_diablotin', desc: 'Fourbe : frappe le héros le plus fragile et l’enflamme.' },
-  gargouille: { name: 'Gargouille', icon: '🗿', tier: 3, cost: 7, hp: 56, atk: 7, cd: 1.5, armor: 1, trait: 'stone', unlock: 'm_gargouille', desc: 'Pierre : armure +3 tant qu’elle a plus de la moitié de ses PV, puis frappe 50 % plus fort.' },
-  oeil_neant: { name: 'Œil du néant', icon: '👁️', tier: 4, cost: 11, hp: 70, atk: 9, cd: 1.6, trait: 'gaze', unlock: 'm_oeil_neant', desc: 'Regard du néant : chaque coup terrifie sa cible (−50 % de dégâts pendant 3 s).' },
+  araignee: { name: 'Araignée des cryptes', icon: '🕷️', tier: 1, cost: 3, hp: 16, atk: 3, cd: 0.9, trait: 'venom', desc: 'Venin : empoisonne sa cible (2 dégâts/s pendant 4 s).' },
+  myconide: { name: 'Myconide', icon: '🍄', tier: 2, cost: 4, hp: 32, atk: 3, cd: 1.4, trait: 'spores', desc: 'Spores : soigne les autres monstres de la salle (2 PV/s).' },
+  mimique: { name: 'Mimique', icon: '📦', tier: 2, cost: 5, hp: 40, atk: 7, cd: 1.5, trait: 'ambush', desc: 'Embuscade : les héros la fouillent 2 s, puis son premier coup fait triple dégâts.' },
+  diablotin: { name: 'Diablotin', icon: '😈', tier: 3, cost: 6, hp: 30, atk: 6, cd: 1.0, trait: 'sly', desc: 'Fourbe : frappe le héros le plus fragile et l’enflamme.' },
+  gargouille: { name: 'Gargouille', icon: '🗿', tier: 3, cost: 7, hp: 56, atk: 7, cd: 1.5, armor: 1, trait: 'stone', desc: 'Pierre : armure +3 tant qu’elle a plus de la moitié de ses PV, puis frappe 50 % plus fort.' },
+  oeil_neant: { name: 'Œil du néant', icon: '👁️', tier: 4, cost: 11, hp: 70, atk: 9, cd: 1.6, trait: 'gaze', desc: 'Regard du néant : chaque coup terrifie sa cible (−50 % de dégâts pendant 3 s).' },
+  // Boss nés des œufs de la salle du Cœur (voir EGGS) : jamais en boutique.
+  reine_araignee: { name: 'Reine-araignée', icon: '🕷️', boss: true, tier: 9, cost: 0, hp: 190, atk: 9, cd: 1.3, armor: 1, trait: 'queen', desc: 'Couvée : mord tous les héros et les empoisonne.' },
+  behemoth: { name: 'Béhémoth', icon: '🐗', boss: true, tier: 9, cost: 0, hp: 330, atk: 16, cd: 1.8, armor: 3, trait: 'stun', desc: 'Charge : coups dévastateurs qui étourdissent, armure 3.' },
+  wyrm: { name: 'Wyrm du néant', icon: '🐉', boss: true, tier: 9, cost: 0, hp: 430, atk: 13, cd: 1.6, armor: 2, trait: 'breath', desc: 'Souffle : brûle tous les héros (brûlé : +30 % de dégâts subis).' },
 };
 
 /** Pièges : ils se déclenchent quand les héros entrent dans la salle (une fois par nuit). */
 export const TRAPS = {
   pics: { name: 'Fosse à pics', tier: 1, cost: 2, icon: '🗡️', desc: '10 dégâts au premier héros.', model: 'trap_spikes' },
   filet: { name: 'Filet', tier: 1, cost: 3, icon: '🕸️', desc: 'Immobilise les héros 3 s.', model: 'trap_net' },
-  flammes: { name: 'Jet de flammes', tier: 1, cost: 4, icon: '🔥', desc: '5 dégâts à tous + brûlure.', model: 'trap_flame' },
+  flammes: { name: 'Jet de flammes', tier: 1, cost: 4, icon: '🔥', desc: '5 dégâts à tous, brûlés 3 s (+30 % de dégâts subis).', model: 'trap_flame' },
+  aiguilles: { name: 'Aiguilles empoisonnées', tier: 1, cost: 3, icon: '🧪', desc: '4 dégâts au premier héros, empoisonné 8 s.', model: 'trap_needles' },
   rocher: { name: 'Rocher roulant', tier: 2, cost: 5, icon: '🌑', desc: '22 dégâts au premier héros.', model: 'trap_boulder' },
-  gaz: { name: 'Gaz toxique', tier: 2, cost: 5, icon: '☠️', desc: 'Poison : 2 dégâts/s pendant 6 s à tous.', model: 'trap_gas' },
+  gaz: { name: 'Gaz toxique', tier: 2, cost: 5, icon: '☠️', desc: 'Tous les héros empoisonnés 6 s (2 dégâts/s).', model: 'trap_gas' },
+  givre: { name: 'Piège de givre', tier: 2, cost: 4, icon: '❄️', desc: 'Tous les héros gelés 5 s : ils frappent 2× moins vite.', model: 'trap_frost' },
   glyphe: { name: 'Glyphe de mana', tier: 3, cost: 3, icon: '🔷', desc: 'Vous rend 4 points de mana.', model: 'trap_glyph' },
+  braises: { name: 'Lit de braises', tier: 3, cost: 5, icon: '♨️', desc: 'Tous les héros brûlés 7 s : 2 dégâts/s et +30 % de dégâts subis.', model: 'trap_embers' },
 };
 
 /** Objets : effets passifs sur la salle. */
@@ -85,40 +91,66 @@ export const CHAMPION_TITLES = ['le Hardi', 'la Lame', 'le Juste', 'l’Inflexib
 
 /** Améliorations permanentes achetées avec les âmes (gagnées à chaque partie, même perdue). */
 export const UNLOCKS = {
-  tier2: { name: 'Bestiaire II', icon: '👹', cost: 6, desc: 'Spectre, Ogre, Salamandre ; Rocher roulant, Gaz toxique ; Autel de sang, Coffre-appât.' },
-  tier3: { name: 'Bestiaire III', icon: '👹', cost: 14, req: 'tier2', desc: 'Chevalier du vide, Méduse, Gardien de cristal ; Glyphe de mana.' },
-  tier4: { name: 'Bestiaire IV', icon: '👹', cost: 26, req: 'tier3', desc: 'Démon de lave, Horreur astrale.' },
-  sp_chaines: { name: 'Chaînes d’ombre', icon: '⛓️', cost: 5, desc: 'Nouveau sort : immobilise les héros.' },
-  sp_reveil: { name: 'Réveil des morts', icon: '💀', cost: 8, req: 'sp_chaines', desc: 'Nouveau sort : relève les monstres tombés.' },
-  sp_frenesie: { name: 'Frénésie', icon: '💢', cost: 8, desc: 'Nouveau sort : les monstres frappent 2× plus vite.' },
-  sp_drain: { name: 'Drain d’âme', icon: '👻', cost: 14, req: 'sp_frenesie', desc: 'Nouveau sort : blesse les héros et soigne le Cœur.' },
-  m_araignee: { name: 'Nid d’araignées', icon: '🕷️', cost: 4, monster: 'araignee', desc: 'Nouveau monstre : l’Araignée des cryptes, qui empoisonne.' },
-  m_mimique: { name: 'Coffres affamés', icon: '📦', cost: 7, req: 'm_araignee', monster: 'mimique', desc: 'Nouveau monstre : la Mimique, un coffre qui mord.' },
-  m_myconide: { name: 'Champignonnière', icon: '🍄', cost: 6, monster: 'myconide', desc: 'Nouveau monstre : le Myconide, qui soigne ses alliés.' },
-  m_gargouille: { name: 'Statues vivantes', icon: '🗿', cost: 10, req: 'm_myconide', monster: 'gargouille', desc: 'Nouveau monstre : la Gargouille, dure comme la pierre.' },
-  m_diablotin: { name: 'Pacte infernal', icon: '😈', cost: 10, monster: 'diablotin', desc: 'Nouveau monstre : le Diablotin, qui vise les plus faibles.' },
-  m_oeil_neant: { name: 'Regard du néant', icon: '👁️', cost: 16, req: 'm_diablotin', monster: 'oeil_neant', desc: 'Nouveau monstre : l’Œil du néant, qui terrifie les héros.' },
-  heart1: { name: 'Cœur robuste', icon: '❤️', cost: 4, desc: 'Le Cœur a +15 PV.' },
-  heart2: { name: 'Cœur de pierre', icon: '❤️', cost: 10, req: 'heart1', desc: 'Le Cœur a encore +15 PV et frappe plus fort.' },
-  gold1: { name: 'Trésor caché', icon: '💰', cost: 5, desc: '+3 or au début de chaque partie.' },
-  gold2: { name: 'Dîme des ténèbres', icon: '💰', cost: 12, req: 'gold1', desc: '+1 or de revenu à chaque nuit.' },
-  room1: { name: 'Fouisseurs', icon: '⛏️', cost: 9, desc: 'Une salle de plus au départ.' },
-  mana1: { name: 'Puits de mana', icon: '🔷', cost: 7, desc: '+2 mana au début de chaque nuit.' },
-  shop1: { name: 'Marchand d’ombres', icon: '🛒', cost: 8, desc: 'Une carte de plus à la boutique.' },
+  // Sorts
+  sp_chaines: { group: 'spells', name: 'Chaînes d’ombre', icon: '⛓️', cost: 5, desc: 'Nouveau sort : immobilise les héros.' },
+  sp_reveil: { group: 'spells', name: 'Réveil des morts', icon: '💀', cost: 8, req: 'sp_chaines', desc: 'Nouveau sort : relève les monstres tombés.' },
+  sp_frenesie: { group: 'spells', name: 'Frénésie', icon: '💢', cost: 8, desc: 'Nouveau sort : les monstres frappent 2× plus vite.' },
+  sp_drain: { group: 'spells', name: 'Drain d’âme', icon: '👻', cost: 14, req: 'sp_frenesie', desc: 'Nouveau sort : blesse les héros et soigne le Cœur.' },
+  // Salle du Cœur (la salle finale) : le Cœur, ses pièges et le nid des œufs de boss
+  heart1: { group: 'heart', name: 'Cœur robuste', icon: '❤️', cost: 4, desc: 'Le Cœur a +15 PV.' },
+  heart2: { group: 'heart', name: 'Cœur de pierre', icon: '❤️', cost: 10, req: 'heart1', desc: 'Le Cœur a encore +15 PV et frappe plus fort.' },
+  heart3: { group: 'heart', name: 'Cœur vengeur', icon: '❤️', cost: 18, req: 'heart2', desc: 'Le Cœur frappe tous les héros à la fois.' },
+  hr_pics: { group: 'heart', name: 'Herse du sanctuaire', icon: '🗡️', cost: 6, trap: true, desc: 'Salle du Cœur : 15 dégâts à chaque héros qui y entre.' },
+  hr_venin: { group: 'heart', name: 'Racines venimeuses', icon: '🧪', cost: 8, trap: true, desc: 'Salle du Cœur : les héros sont empoisonnés 10 s.' },
+  hr_givre: { group: 'heart', name: 'Brume glacée', icon: '❄️', cost: 9, trap: true, req: 'hr_pics', desc: 'Salle du Cœur : les héros sont gelés 6 s.' },
+  hr_feu: { group: 'heart', name: 'Fournaise du Cœur', icon: '🔥', cost: 12, trap: true, req: 'hr_venin', desc: 'Salle du Cœur : les héros sont brûlés 8 s.' },
+  nest1: { group: 'heart', name: 'Nid d’œuf', icon: '🥚', cost: 6, desc: 'Un emplacement d’œuf de boss dans la salle du Cœur.' },
+  nest2: { group: 'heart', name: 'Deuxième nid', icon: '🥚', cost: 14, req: 'nest1', desc: 'Un deuxième emplacement d’œuf.' },
+  nest3: { group: 'heart', name: 'Troisième nid', icon: '🥚', cost: 24, req: 'nest2', desc: 'Un troisième emplacement d’œuf.' },
+  // Économie
+  gold1: { group: 'eco', name: 'Trésor caché', icon: '💰', cost: 5, desc: '+3 or au début de chaque partie.' },
+  gold2: { group: 'eco', name: 'Dîme des ténèbres', icon: '💰', cost: 12, req: 'gold1', desc: '+1 or de revenu à chaque nuit.' },
+  room1: { group: 'eco', name: 'Fouisseurs', icon: '⛏️', cost: 9, desc: 'Une salle de plus au départ.' },
+  mana1: { group: 'eco', name: 'Puits de mana', icon: '🔷', cost: 7, desc: '+2 mana au début de chaque nuit.' },
+  shop1: { group: 'eco', name: 'Marchand d’ombres', icon: '🛒', cost: 8, desc: 'Une carte de plus à la boutique.' },
+  shop2: { group: 'eco', name: 'Guilde des marchands', icon: '🛒', cost: 10, desc: 'Améliorer la boutique coûte 2 or de moins.' },
 };
+export const UNLOCK_GROUPS = { heart: 'Salle du Cœur', spells: 'Sorts', eco: 'Économie' };
+/** Anciens déblocages (bestiaires, monstres) remplacés par la boutique à niveaux : remboursés. */
+export const RETIRED_UNLOCKS = { tier2: 6, tier3: 14, tier4: 26, m_araignee: 4, m_mimique: 7, m_myconide: 6, m_gargouille: 10, m_diablotin: 10, m_oeil_neant: 16 };
+
+/** Niveaux de boutique (pendant une partie seulement) : chaque niveau ouvre de nouvelles cartes (tier). */
+export const SHOP_LEVELS = [
+  { name: 'Étal du gobelin', icon: '🛖', cost: 0 },
+  { name: 'Comptoir des ombres', icon: '🏚️', cost: 7 },
+  { name: 'Bazar infernal', icon: '🏯', cost: 11 },
+  { name: 'Marché du néant', icon: '🌌', cost: 16 },
+];
+
+/** Œufs de boss : posés dans un nid de la salle du Cœur, ils éclosent après « need » nuits tenues (toutes parties confondues). */
+export const EGGS = {
+  egg_araignee: { name: 'Œuf de Reine-araignée', boss: 'reine_araignee', need: 10, cost: 8, model: 'egg_spider', desc: 'Éclot après 10 nuits tenues.' },
+  egg_behemoth: { name: 'Œuf de Béhémoth', boss: 'behemoth', need: 15, cost: 14, model: 'egg_behemoth', desc: 'Éclot après 15 nuits tenues.' },
+  egg_wyrm: { name: 'Œuf de Wyrm du néant', boss: 'wyrm', need: 20, cost: 22, model: 'egg_wyrm', desc: 'Éclot après 20 nuits tenues.' },
+};
+export const nestSlots = (meta) => ['nest1', 'nest2', 'nest3'].filter((id) => hasUnlock(meta, id)).length;
+/** Salle du Cœur d'un maître : boss éclos et pièges permanents (copiée dans le donjon à chaque nuit et publiée pour les raids). */
+export function heartRoomFor(meta) {
+  const nest = (meta?.nest || []).slice(0, nestSlots(meta));
+  return {
+    bosses: nest.filter((e) => e && EGGS[e.egg] && e.nights >= EGGS[e.egg].need).map((e) => EGGS[e.egg].boss),
+    eggs: nest.filter((e) => e && EGGS[e.egg] && e.nights < EGGS[e.egg].need).map((e) => e.egg),
+    traps: Object.keys(UNLOCKS).filter((id) => UNLOCKS[id].trap && hasUnlock(meta, id)),
+    vengeful: hasUnlock(meta, 'heart3'),
+  };
+}
+
 export const hasUnlock = (meta, id) => !!meta?.unlocks?.[id];
 export function unlockState(meta, id) {
   const u = UNLOCKS[id];
   if (hasUnlock(meta, id)) return 'owned';
   if (u.req && !hasUnlock(meta, u.req)) return 'locked';
   return (meta?.souls || 0) >= u.cost ? 'buyable' : 'poor';
-}
-export function maxTier(meta) {
-  return hasUnlock(meta, 'tier4') ? 4 : hasUnlock(meta, 'tier3') ? 3 : hasUnlock(meta, 'tier2') ? 2 : 1;
-}
-/** Monstres débloqués un par un (en plus des paliers du bestiaire). */
-export function unlockedMonsters(meta) {
-  return Object.entries(MONSTERS).filter(([, d]) => d.unlock && hasUnlock(meta, d.unlock)).map(([id]) => id);
 }
 export function availableSpells(meta) {
   return Object.entries(SPELLS).filter(([, s]) => !s.unlock || hasUnlock(meta, s.unlock)).map(([id]) => id);

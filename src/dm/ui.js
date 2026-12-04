@@ -3,12 +3,17 @@ import { esc } from '../ui/dom.js';
 import { portrait } from '../ui/common.js';
 import {
   MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, SPELLS, HEROES, UNLOCKS, unlockState, NIGHTS, BENCH, MAX_ROOMS, MANA_MAX,
+  UNLOCK_GROUPS, SHOP_LEVELS, EGGS, nestSlots,
 } from './data.js';
-import { canCast, digCost, incomeFor, rerollCost, REPAIR } from './engine.js';
+import { canCast, digCost, incomeFor, rerollCost, REPAIR, shopUpgradeCost } from './engine.js';
 
 // Vignettes rendues depuis les modèles Blender du jeu (tools/thumbs.mjs -> public/icons/dm)
 const ART_DIR = `${import.meta.env?.BASE_URL ?? '/'}icons/dm/`;
-const UNLOCK_ART = { tier2: 'ogre', tier3: 'chevalier_vide', tier4: 'horreur_astrale', heart1: 'heart', heart2: 'heart', gold1: 'gold', gold2: 'gold', room1: 'ladder', mana1: 'glyphe', shop1: 'coffre' };
+const UNLOCK_ART = {
+  heart1: 'heart', heart2: 'heart', heart3: 'heart', gold1: 'gold', gold2: 'gold', room1: 'ladder', mana1: 'glyphe', shop1: 'coffre', shop2: 'coffre',
+  hr_pics: 'pics', hr_venin: 'aiguilles', hr_givre: 'givre', hr_feu: 'braises', nest1: 'egg_araignee', nest2: 'egg_behemoth', nest3: 'egg_wyrm',
+  sp_chaines: 'sp_chaines', sp_reveil: 'sp_reveil', sp_frenesie: 'sp_frenesie', sp_drain: 'sp_drain',
+};
 const DIFF_ART = { apprenti: 'rat_geant', maitre: 'ogre', cauchemar: 'demon_lave' };
 const art = (key, cls = '') => `<img class="dm-art ${cls}" src="${ART_DIR}${key}.webp" alt="" draggable="false">`;
 
@@ -84,7 +89,9 @@ export function renderHelp() {
       <li><b>Pendant l’assaut</b>, lancez vos sorts avec la mana 🔷 : ils visent la salle où se trouvent les héros.</li>
       <li>⛏️ <b>Creusez</b> de nouvelles salles pour allonger le chemin des héros.</li>
       <li>Les héros vaincus peuvent être <b>capturés</b> : envoyez-les en <b>raid</b> contre les donjons des autres joueurs.</li>
-      <li>Même en cas de défaite, vous gagnez des <b>âmes</b> 👻 pour débloquer monstres, sorts et améliorations.</li>
+      <li>🛒 <b>Améliorez la boutique</b> avec votre or (4 niveaux) : chaque niveau met en vente des monstres, pièges et objets plus puissants, jusqu’à la fin de la partie.</li>
+      <li>Pièges à statuts : <b>poison</b> 🧪 (dégâts dans la durée), <b>gel</b> ❄️ (les héros frappent 2× moins vite), <b>brûlé</b> 🔥 (dégâts dans la durée et +30 % de dégâts subis).</li>
+      <li>Même en cas de défaite, vous gagnez des <b>âmes</b> 👻 : dans le Grimoire, renforcez la <b>salle du Cœur</b> (pièges, nids d’œufs de boss qui éclosent après 10, 15 ou 20 nuits tenues), vos sorts et votre économie.</li>
     </ul>
     <button class="primary" data-act="closeModal">J’ai compris</button>
   </div></div>`;
@@ -138,13 +145,20 @@ export function renderBuild(st) {
     return c ? card(c.id, { star: c.star, act: 'pick', data: `data-uid="${c.uid}"`, sel: st.sel?.card.uid === c.uid }) : card(null, { empty: true });
   }).join('');
   const hurt = run.heart.hp < run.heart.max;
+  const lv = run.shopLevel || 1;
+  const L = SHOP_LEVELS[lv - 1];
+  const upCost = shopUpgradeCost(run);
+  const next = SHOP_LEVELS[lv];
+  const shopLvl = `<span class="dm-shoplv" title="Niveau de boutique ${lv}/${SHOP_LEVELS.length}">${L.icon}<small>${lv}/${SHOP_LEVELS.length}</small></span>`;
+  const upBtn = upCost === null ? '' : `<button class="dm-shopup" data-act="upgradeShop" ${run.gold < upCost ? 'disabled' : ''} title="${esc(next.name)} : de nouvelles cartes en vente jusqu’à la fin de la partie">⬆️<small>${esc(next.name)}</small><b>💰${upCost}</b></button>`;
   return `
   ${topBar(st, `<span class="grow"></span>${wavePreview(run)}`)}
   <div class="dm-bottom">
     <div class="dm-row">
-      <span class="lbl">Boutique</span>
+      <span class="lbl">Boutique ${shopLvl}</span>
       <div class="dm-cards">${shop}</div>
       <button class="dm-reroll" data-act="reroll" ${run.gold < rerollCost() ? 'disabled' : ''}>🎲<small>💰${rerollCost()}</small></button>
+      ${upBtn}
     </div>
     <div class="dm-row">
       <span class="lbl">Réserve</span>
@@ -212,6 +226,7 @@ export function renderNightEnd(st) {
       ${inc ? `<li>💰 Revenu : +${inc.base}${inc.interest ? ` · intérêts +${inc.interest}` : ''}</li>` : ''}
       ${(st.nightCaptives || []).map((c) => `<li>⛓️ ${esc(c.name)} (${esc(HEROES[c.classId]?.name || '')}) est capturé</li>`).join('')}
       ${(st.merged || []).map((m) => `<li>✨ Fusion : ${esc(cardDef(m.id).name)} ${stars(m.star)}</li>`).join('')}
+      ${(st.hatched || []).map((e) => `<li>🐣 <b>${esc(e.name)}</b> éclot : ${esc(MONSTERS[e.boss].name)} garde désormais la salle du Cœur !</li>`).join('')}
     </ul>
     ${!run.over ? `<div class="dm-next">${wavePreview(run)}</div><button class="primary" data-act="nextNight">Préparer la nuit ${run.night} ▶</button>` : '<button class="primary" data-act="runEnd">Voir le bilan ▶</button>'}
   </div></div>`;
@@ -239,20 +254,43 @@ export function renderRunEnd(st) {
 // ---------------------------------------------------------------- Grimoire du maître (déblocages)
 export function renderUnlocks(st) {
   const meta = st.meta;
-  const list = Object.entries(UNLOCKS).map(([id, u]) => {
+  const item = ([id, u]) => {
     const state = unlockState(meta, id);
     return `<button class="dm-unlock ${state}" data-act="buyUnlock" data-id="${id}">
-      ${art(UNLOCK_ART[id] || u.monster || id, 'ic')}
+      ${art(UNLOCK_ART[id] || id, 'ic')}
       <span><b>${esc(u.name)}</b><br><span class="small muted">${esc(u.desc)}</span></span>
       <span class="cost">${state === 'owned' ? '✅' : state === 'locked' ? `🔒 ${esc(UNLOCKS[u.req].name)}` : `👻 ${u.cost}`}</span>
     </button>`;
-  }).join('');
+  };
+  const groups = Object.entries(UNLOCK_GROUPS).map(([g, title]) => `
+    <h3 class="dm-unlock-h">${esc(title)}</h3>
+    ${g === 'heart' ? renderNest(meta) : ''}
+    <div class="dm-unlock-grid">${Object.entries(UNLOCKS).filter(([, u]) => u.group === g).map(item).join('')}</div>`).join('');
   return `
   <div class="dm-modal"><div class="panel ornate dm-unlocks">
     <div class="dm-head"><h2>📜 Grimoire du maître</h2><span class="chip">👻 <b>${meta.souls || 0}</b> âmes</span><span class="grow"></span><button class="ghost small" data-act="home">◀ Retour</button></div>
-    <p class="muted small">Les âmes se gagnent à chaque partie, même perdue. Ces améliorations sont permanentes.</p>
-    <div class="dm-unlock-grid">${list}</div>
+    <p class="muted small">Les âmes se gagnent à chaque partie, même perdue. Ces améliorations sont permanentes. Les monstres, pièges et objets se débloquent pendant la partie en améliorant la boutique.</p>
+    ${groups}
   </div></div>`;
+}
+
+/** Nids de la salle du Cœur : œufs en incubation (nuits tenues, toutes parties confondues) et boss éclos. */
+function renderNest(meta) {
+  const slots = nestSlots(meta);
+  const nest = meta.nest || [];
+  const cells = Array.from({ length: 3 }, (_, i) => {
+    if (i >= slots) return `<div class="dm-nest locked">🔒<span class="small muted">${esc(UNLOCKS[`nest${i + 1}`].name)}</span></div>`;
+    const e = nest[i];
+    if (!e || !EGGS[e.egg]) return '<div class="dm-nest empty">🥚<span class="small muted">Nid vide</span></div>';
+    const egg = EGGS[e.egg];
+    const done = e.nights >= egg.need;
+    return `<div class="dm-nest ${done ? 'hatched' : ''}">${art(done ? egg.boss : e.egg, 'ic')}
+      <span><b>${esc(done ? MONSTERS[egg.boss].name : egg.name)}</b><br><span class="small muted">${done ? esc(MONSTERS[egg.boss].desc) : `Éclosion : ${e.nights}/${egg.need} nuits`}</span></span>
+      ${done ? '' : `<i class="dm-nest-bar"><i style="width:${(100 * e.nights) / egg.need}%"></i></i>`}</div>`;
+  }).join('');
+  const eggs = Object.entries(EGGS).map(([id, egg]) => `<button class="dm-unlock ${!slots ? 'locked' : (meta.souls || 0) >= egg.cost ? 'buyable' : 'poor'}" data-act="buyEgg" data-id="${id}">
+      ${art(id, 'ic')}<span><b>${esc(egg.name)}</b><br><span class="small muted">${esc(egg.desc)} Donne : ${esc(MONSTERS[egg.boss].name)}.</span></span><span class="cost">👻 ${egg.cost}</span></button>`).join('');
+  return `<div class="dm-nests">${cells}</div><div class="dm-unlock-grid">${eggs}</div>`;
 }
 
 // ---------------------------------------------------------------- Raids
@@ -263,7 +301,7 @@ export function renderRaids(st) {
   const capsHtml = caps.map((h, i) => `<button class="captive ${pick.includes(i) ? 'on' : ''}" data-act="raidPick" data-i="${i}">${portrait(h.classId, 'tiny')}<b>${esc(h.name)}</b><span class="small muted">${esc(HEROES[h.classId]?.name || '')} niv. ${h.heroLevel || 1}</span></button>`).join('');
   const targets = st.raidTargets;
   const list = !targets ? '<p class="muted small">Chargement des donjons…</p>' : targets.map((d, i) => `
-    <div class="raid-target"><span><b>🏰 ${esc(d.name)}</b><br><span class="small muted">record nuit ${d.level} · ${(d.rooms || []).length} salles · ❤️ ${d.heart?.max || '?'}${d.ai ? ' · ordinateur' : ''}</span></span>
+    <div class="raid-target"><span><b>${d.ai ? '🤖' : '🏰'} ${esc(d.name)}</b><br><span class="small muted">nuit ${d.night || d.level} · ${(d.rooms || []).length} salles · ❤️ ${d.heart?.max || '?'}${(d.heartRoom?.bosses || []).length ? ` · 🐣 ${d.heartRoom.bosses.map((b) => esc(MONSTERS[b]?.name || b)).join(', ')}` : ''}${d.ai ? ' · ordinateur' : ''}</span></span>
       <button class="small" data-act="raidGo" data-i="${i}" ${pick.length ? '' : 'disabled'}>⚔️ Attaquer</button></div>`).join('');
   const reports = st.raidReports;
   const rep = !reports ? '<p class="muted small">Chargement…</p>' : !reports.length ? '<p class="muted small">Personne n’a encore attaqué votre donjon.</p>'
@@ -285,7 +323,7 @@ export function renderRaids(st) {
       </div>
       <div>
         <h3>Défense de votre donjon</h3>
-        <p class="muted small">Votre donjon est publié à chaque nuit tenue.</p>
+        <p class="muted small">Les 3 dernières nuits tenues de chaque partie sont publiées. Un donjon vaincu disparaît de la liste des raids.</p>
         <div class="raid-list">${rep}</div>
       </div>
     </div>

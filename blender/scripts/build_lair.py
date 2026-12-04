@@ -40,6 +40,15 @@ GAS = M('L_GasGlow', (0.3, 0.9, 0.2), 0.5, 0, (0.35, 1.0, 0.2), 4)
 RUNE = M('L_RuneBlue', (0.2, 0.5, 1.0), 0.4, 0, (0.25, 0.55, 1.0), 6)
 BONE = M('L_Bone', (0.85, 0.8, 0.68))
 GOLD = M('L_Gold', (0.9, 0.65, 0.2), 0.35, 0.9)
+VENOM = M('L_Venom', (0.35, 0.85, 0.15), 0.3, 0, (0.4, 1.0, 0.15), 3)
+ICE = M('L_Ice', (0.65, 0.88, 1.0), 0.15, 0, (0.45, 0.8, 1.0), 2)
+COAL = M('L_Coal', (0.08, 0.06, 0.05), 0.9)
+WEB = M('L_Web', (0.85, 0.85, 0.88), 0.9)
+EGG = M('L_EggPale', (0.86, 0.82, 0.72), 0.5)
+QUEEN = M('L_QueenMark', (0.62, 0.18, 0.95), 0.4, 0, (0.62, 0.18, 0.95), 2)
+HIDE = M('L_BehemothHide', (0.38, 0.24, 0.17), 0.8)
+WYRM = M('L_WyrmScale', (0.17, 0.08, 0.26), 0.5)
+VOIDG = M('L_VoidGlow', (0.62, 0.28, 1.0), 0.3, 0, (0.62, 0.28, 1.0), 4)
 
 
 def part(name, fn, mat, parent=None, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
@@ -136,6 +145,84 @@ part('trap_glyph_ring2', lambda: bpy.ops.mesh.primitive_torus_add(major_radius=0
 for k in range(6):
     a = k * math.pi / 3
     part(f'trap_glyph_spoke{k}', cube, RUNE, root, (math.cos(a) * 0.65, math.sin(a) * 0.65, 0.03), (0, 0, a), (0.3, 0.05, 0.03))
+
+# ---------- Herse à aiguilles (poison) ----------
+root = empty('trap_needles')
+part('trap_needles_plate', cube, IRON, root, (0, 0, 0.03), scale=(1.2, 1.0, 0.06))
+part('trap_needles_pool', cube, VENOM, root, (0, 0, 0.065), scale=(1.0, 0.8, 0.02))
+pins = empty('trap_needles_pins', root)
+for i in range(6):
+    for j in range(5):
+        x, y = -0.42 + i * 0.17, -0.32 + j * 0.16
+        part(f'trap_needle_{i}{j}', lambda: bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.035, depth=0.42), IRON, pins, (x, y, 0.24))
+        if (i + j) % 2 == 0:
+            part(f'trap_needle_tip{i}{j}', lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.035), VENOM, pins, (x, y, 0.38))
+for i, x in enumerate((-0.68, 0.68)):
+    part(f'trap_needles_vial{i}', lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.1, depth=0.32), VENOM, root, (x, 0.25, 0.16))
+    part(f'trap_needles_cork{i}', lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.07, depth=0.08), WOOD, root, (x, 0.25, 0.36))
+
+# ---------- Piège de givre (gel) ----------
+root = empty('trap_frost')
+part('trap_frost_plate', lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.75, depth=0.08), DARK, root, (0, 0, 0.04))
+part('trap_frost_ring', lambda: bpy.ops.mesh.primitive_torus_add(major_radius=0.62, minor_radius=0.035, major_segments=20, minor_segments=4), ICE, root, (0, 0, 0.09))
+shards = empty('trap_frost_shards', root)
+for k in range(9):
+    a = k * 2.4
+    r = 0.12 + (k % 3) * 0.16
+    h = 0.75 - (k % 3) * 0.18
+    part(f'trap_frost_shard{k}', lambda: bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=0.09 + 0.03 * (k % 2), depth=h), ICE, shards,
+         (math.cos(a) * r, math.sin(a) * r, h / 2), (math.sin(a) * 0.25, -math.cos(a) * 0.25, a))
+part('trap_frost_core', lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.14), ICE, shards, (0, 0, 0.95))
+
+# ---------- Lit de braises (brûlure) ----------
+root = empty('trap_embers')
+part('trap_embers_rim', lambda: bpy.ops.mesh.primitive_torus_add(major_radius=0.65, minor_radius=0.12, major_segments=12, minor_segments=5), DARK, root, (0, 0, 0.1), scale=(1.15, 0.9, 0.9))
+part('trap_embers_bed', lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.62, depth=0.08), EMBER, root, (0, 0, 0.06), scale=(1.15, 0.9, 1))
+for k in range(11):
+    part(f'trap_embers_coal{k}', lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.09 + random.random() * 0.06), COAL if k % 3 else EMBER, root,
+         (random.uniform(-0.55, 0.55), random.uniform(-0.38, 0.38), 0.12), scale=(1, 1, 0.6))
+
+# ---------- Œufs de boss (la coquille « *_shell » tremble en jeu) ----------
+root = empty('egg_spider')
+part('egg_spider_web', lambda: bpy.ops.mesh.primitive_torus_add(major_radius=0.55, minor_radius=0.06, major_segments=14, minor_segments=4), WEB, root, (0, 0, 0.06), scale=(1, 0.85, 1))
+for k, (x, y, s) in enumerate([(0.38, 0.12, 0.55), (-0.36, 0.18, 0.5), (0.05, 0.4, 0.45)]):
+    part(f'egg_spider_small{k}', lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.3), EGG, root, (x, y, 0.3 * s * 1.25), scale=(s, s, s * 1.25))
+shell = empty('egg_spider_shell', root)
+part('egg_spider_egg', lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.42), EGG, shell, (0, 0, 0.55), scale=(1, 1, 1.3))
+for k in range(6):
+    a = k * 1.05
+    part(f'egg_spider_spot{k}', lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.07), QUEEN, shell,
+         (math.cos(a) * 0.39, math.sin(a) * 0.39, 0.45 + (k % 3) * 0.17), scale=(1, 1, 0.5), rot=(0, math.pi / 2, a))
+for k in range(5):
+    a = k * 1.25
+    part(f'egg_spider_strand{k}', cube, WEB, root, (math.cos(a) * 0.32, math.sin(a) * 0.32, 0.55), (math.sin(a) * 0.5, -math.cos(a) * 0.5, 0), (0.025, 0.025, 1.0))
+
+root = empty('egg_behemoth')
+for k in range(7):
+    a = k * 0.9
+    part(f'egg_behemoth_rubble{k}', lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.16 + random.random() * 0.1), DARK, root, (math.cos(a) * 0.55, math.sin(a) * 0.45, 0.1))
+shell = empty('egg_behemoth_shell', root)
+e = part('egg_behemoth_egg', lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.5), HIDE, shell, (0, 0, 0.62), scale=(1, 1, 1.25))
+for v in e.data.vertices:
+    v.co *= 0.94 + random.random() * 0.1
+for k in range(5):
+    a = k * 1.3
+    part(f'egg_behemoth_crack{k}', cube, EMBER, shell, (math.cos(a) * 0.48, math.sin(a) * 0.48, 0.45 + (k % 3) * 0.2), (0.4 * (k % 2 - 0.5), 0, a + math.pi / 2), (0.05, 0.04, 0.42))
+for k in range(4):
+    a = k * math.pi / 2 + 0.4
+    part(f'egg_behemoth_plate{k}', lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.2), STONE, shell, (math.cos(a) * 0.45, math.sin(a) * 0.45, 0.85), scale=(1, 1, 0.45), rot=(0, 0.9, a))
+
+root = empty('egg_wyrm')
+part('egg_wyrm_ring', lambda: bpy.ops.mesh.primitive_torus_add(major_radius=0.6, minor_radius=0.04, major_segments=24, minor_segments=4), VOIDG, root, (0, 0, 0.03))
+part('egg_wyrm_base', lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.45, depth=0.16), DARK, root, (0, 0, 0.08))
+shell = empty('egg_wyrm_shell', root)
+part('egg_wyrm_egg', lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=10, radius=0.4), WYRM, shell, (0, 0, 0.7), scale=(1, 1, 1.45))
+for k in range(8):
+    a = k * math.pi / 4
+    z = 0.5 + (k % 2) * 0.35
+    part(f'egg_wyrm_spike{k}', lambda: bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.07, depth=0.26), BONE, shell,
+         (math.cos(a) * 0.38, math.sin(a) * 0.38, z), (math.sin(a) * -1.3, math.cos(a) * 1.3, 0))
+    part(f'egg_wyrm_vein{k}', cube, VOIDG, shell, (math.cos(a + 0.4) * 0.39, math.sin(a + 0.4) * 0.39, 0.72), (0, 0, a + 0.4 + math.pi / 2), (0.03, 0.03, 0.75))
 
 # ---------- Brasero ----------
 root = empty('obj_brazier')
