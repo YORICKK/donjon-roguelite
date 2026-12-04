@@ -1,7 +1,7 @@
 // Petits éléments partagés par les écrans : portraits, barres de PV, objets, tuiles, compte.
 import { CLASSES, STAT_LABELS, ACTIVE_CLASSES } from '../data/classes.js';
 import { ITEMS, RARITY, describeBonus } from '../data/items.js';
-import { TILES, WHEEL_SIZE, sanitizeWheel, tileColor } from '../data/wheel.js';
+import { TILES, WHEEL_SIZE, sanitizeWheel, tileColor, autoWheel } from '../data/wheel.js';
 import { HERO_MAX, heroProgress, perkLabel } from '../data/heroes.js';
 import { online, profiles } from '../net/index.js';
 import { esc, fmtMod } from './dom.js';
@@ -77,7 +77,10 @@ export function tileChip(id, extra = '', attrs = '', selected = false) {
 /** Roue de la classe choisie (profil), corrigée selon les tuiles possédées. */
 export function currentWheel(app, classId) {
   const saved = app.profile.wheels?.[classId] || [];
-  const wheel = sanitizeWheel(saved, app.profile.inventory || {}, classId);
+  let wheel = sanitizeWheel(saved, app.profile.inventory || {}, classId);
+  // roue d'avant la refonte (anciennes tuiles devenues inutilisables) : on repart de la meilleure roue possible
+  const lost = saved.filter((id, i) => id !== 't_rate' && wheel[i] === 't_rate').length;
+  if (saved.length && lost >= 3) return autoWheel(classId, app.profile.inventory || {}, CLASSES[classId]?.stats || {});
   // l'ulti est reçu dès le niveau 1 : on le place d'office la première fois (remplace un « Raté »)
   const ult = `ult_${classId}`;
   if (saved.length && TILES[ult] && !wheel.includes(ult) && !app.profile.ultSeen?.[classId]) {

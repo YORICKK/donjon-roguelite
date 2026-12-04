@@ -211,7 +211,13 @@ function hudData(g, players) {
       maxHp: u.maxHp,
       target: u === g.enemy,
       intent: u.hp > 0 && g.phase === 'vote' ? { icon: it.icon, title: it.label } : null,
-      tags: [u.poison > 0 && { icon: '🧪', n: u.poison, title: 'Empoisonné' }, u.rage > 0 && { icon: '😡', n: u.rage, title: 'Rage' }].filter(Boolean),
+      tags: [
+        u.burn > 0 && { icon: '🔥', n: u.burn, title: 'Brûlure' },
+        u.chill > 0 && { icon: '❄️', n: u.chill, title: 'Froid : frappe moins fort' },
+        u.frozen && { icon: '🧊', n: '', title: 'Gelé : perd sa prochaine action' },
+        u.poison > 0 && { icon: '🧪', n: u.poison, title: 'Empoisonné' },
+        u.rage > 0 && { icon: '😡', n: u.rage, title: 'Rage' },
+      ].filter(Boolean),
     };
   });
   return { allies, enemies };

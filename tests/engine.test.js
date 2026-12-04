@@ -450,3 +450,40 @@ test('mode auto : choisit toujours un choix valide, descend ou remonte à l’es
   for (const m of Object.values(s.party)) m.hp = 1;
   assert.equal(chooseVote(s, players, getChoices(s, players)), 'retreat');
 });
+
+test('Mage : écoles de sorts (brûlure, froid, gel, Fracas, Combustion, Résonance, zone)', async () => {
+  const { WHEEL_SIZE, TILES, classStarterWheel } = await import('../src/data/wheel.js');
+  const fight = (wheel, seed = 'mage', enemyPatch = {}, players = 1) => {
+    const P = {};
+    for (let i = 0; i < players; i++) P['m' + i] = { name: 'M' + i, classId: 'mage', equipped: [], wheel };
+    let g = createGame(seed, 1, P);
+    const n = g.map.floors[0][0];
+    n.room = { type: 'combat', enemyId: 'ogre', shape: { w: 10, d: 10, pillars: 0, torches: 2 } };
+    g = resolveChoice(g, P, `go:${n.id}`, seed);
+    g.enemy = { ...g.enemy, hp: 999, maxHp: 999, ...enemyPatch };
+    return { g, P, after: resolveChoice(g, P, 'roue', seed) };
+  };
+  const full = (id) => Array(WHEEL_SIZE).fill(id);
+  // le Mage démarre avec sa roue d'écoles
+  assert.ok(classStarterWheel('mage').every((id) => TILES[id]));
+  assert.ok(TILES['t_feu++'] && TILES['t_feu++'].base > TILES['t_feu+'].base && TILES['t_feu+'].base > TILES.t_feu.base, 'améliorations + et ++');
+  // Feu : 2 lancers de Trait de feu → brûlure, et Combustion au 2e
+  let { after } = fight(full('t_feu'));
+  assert.ok(JSON.stringify(after.lastResult).includes('Combustion'), 'deux sorts de feu : Combustion');
+  // Givre : Prison de glace gèle → l'ennemi ne frappe pas
+  let g;
+  ({ g, after } = fight(full('t_gel'), 'gel', { intent: 'attack' }));
+  assert.ok(after.lastResult.lines.some((l) => l.includes('est gelé')), 'l’ennemi gelé perd son action');
+  assert.equal(after.party.m0.hp, g.party.m0.hp, 'aucun dégât reçu');
+  // Foudre sur un ennemi glacé : Fracas
+  ({ after } = fight(full('t_eclair'), 'fracas', { chill: 2 }));
+  assert.ok(JSON.stringify(after.lastResult).includes('Fracas'));
+  assert.equal(after.enemy.chill || 0, 0, 'le Fracas brise le froid');
+  // Arcane : Résonance au 2e projectile
+  ({ after } = fight(full('t_projectile'), 'reso'));
+  assert.ok(JSON.stringify(after.lastResult).includes('🔮+2'));
+  // Brûlure : persiste et brûle en fin de tour
+  ({ after } = fight(full('t_etincelle'), 'burn'));
+  assert.ok(after.enemy.burn >= 0);
+  assert.ok(after.lastResult.lines.some((l) => l.includes('brûle')));
+});

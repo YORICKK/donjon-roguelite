@@ -8,6 +8,8 @@
 //          | gold (or) | jackpot (1 lancer de plus, double tout le résultat, cumulable) | respin (2 tours de roue en plus) | smite (dégâts + soin)
 //   starter : fait partie de la roue de départ (exemplaires fournis gratuitement, jamais en butin).
 
+import { MAGE_TILES, MAGE_STARTER, describeSpell, upgradedTile, MAX_UPGRADE } from './mage.js';
+
 export const WHEEL_SIZE = 12;
 /** Nombre maximal de lancers de la roue principale par attaque (Encore !, Jackpot). */
 export const MAX_SPINS = 8;
@@ -122,6 +124,16 @@ export const ULT_WHEELS = {
   macabre: { name: 'Roue macabre', icon: '⚰️', spins: 4, wheel: ['u_moisson', 'u_drain', 'u_os', 'u_mur_os', 'u_drain', 'u_peste', 'u_relever', 'u_rate'] },
 };
 
+// Sorts du Mage (data/mage.js) : remplacent les anciennes tuiles du même nom, puis leurs versions améliorées (+, ++)
+for (const [id, t] of Object.entries(MAGE_TILES)) TILES[id] = { ...t, text: describeSpell(t) };
+for (const [id, t] of Object.entries(MAGE_TILES)) {
+  if (!['dmg', 'smite', 'guard'].includes(t.kind)) continue;
+  for (let lvl = 1; lvl <= MAX_UPGRADE; lvl++) {
+    const u = upgradedTile({ ...t, id }, lvl);
+    TILES[id + '+'.repeat(lvl)] = { ...u, text: describeSpell(u) };
+  }
+}
+
 for (const [id, t] of Object.entries(TILES)) { t.id = id; t.tile = true; t.tier ||= 1; }
 
 /** Roue de départ, identique pour tous : des « Raté », une tuile de chaque stat, des cailloux et des parades. */
@@ -129,20 +141,28 @@ export const STARTER_WHEEL = ['t_gifle', 't_rate', 't_etincelle', 't_parade', 't
 
 /** Roue de départ d'une classe : la roue commune, avec la tuile d'ulti de la classe à la place d'un « Raté ». */
 export function classStarterWheel(classId) {
+  if (classId === 'mage') return [...MAGE_STARTER];
   const w = [...STARTER_WHEEL];
   if (TILES[`ult_${classId}`]) w[5] = `ult_${classId}`;
   return w;
 }
 
 /** Exemplaires gratuits des tuiles de départ (ce qui compose la roue de départ). */
-export const STARTER_COUNTS = STARTER_WHEEL.reduce((m, id) => ({ ...m, [id]: (m[id] || 0) + 1 }), {});
+const countOf = (w) => w.reduce((m, id) => ({ ...m, [id]: (m[id] || 0) + 1 }), {});
+export const STARTER_COUNTS = countOf(STARTER_WHEEL);
+/** Exemplaires gratuits d'une classe : ceux de sa roue de départ (le Mage a la sienne). */
+export const starterCounts = (classId) => (classId === 'mage' ? countOf(MAGE_STARTER.filter((id) => !id.startsWith('ult_'))) : STARTER_COUNTS);
 
 export const isTile = (id) => !!TILES[id];
+
+/** Couleur de case par école de sort (mêmes teintes que data/spells.js). */
+const SCHOOL_COLORS = { feu: '#e8641e', givre: '#5fb8e6', foudre: '#d9b92a', arcane: '#9b5be0' };
 
 export function tileColor(id) {
   const t = TILES[id];
   if (!t) return KIND_COLORS.miss;
   if (t.kind === 'ult') return '#ff6a00';
+  if (t.school && SCHOOL_COLORS[t.school] && t.kind !== 'respin' && t.kind !== 'jackpot') return SCHOOL_COLORS[t.school];
   if (t.kind === 'dmg' || t.kind === 'heal' || t.kind === 'smite') return t.stat ? STAT_COLORS[t.stat] : '#a0703c';
   return KIND_COLORS[t.kind] || '#555';
 }
@@ -156,7 +176,7 @@ export function tileAllowed(id, classId = null) {
 
 /** Exemplaires possédés : tuiles de départ + ulti de la classe + inventaire. « Raté » est illimité (case vide). */
 export function ownedTiles(inventory = {}, classId = null) {
-  const out = { ...STARTER_COUNTS };
+  const out = { ...starterCounts(classId) };
   for (const [id, n] of Object.entries(inventory)) if (TILES[id] && !TILES[id].ultOnly && !TILES[id].class && n > 0) out[id] = (out[id] || 0) + n;
   if (classId && TILES[`ult_${classId}`]) out[`ult_${classId}`] = 1;
   out.t_rate = Infinity;
@@ -196,10 +216,14 @@ export function tileValue(id, stats = {}) {
   const st = t.stat ? Math.max(0, stats[t.stat] || 0) : 0;
   const amount = (t.base || 0) + (t.mult || 1) * st;
   switch (t.kind) {
-    case 'dmg': return amount * (t.hits || 1);
+    case 'dmg': {
+      // effets d'école estimés : brûlure ~ 2,5 tours, froid/gel ~ dégâts évités, zone et rebond ~ sbires touchés
+      const hit = amount * (t.hits || 1);
+      return hit + (t.burn || 0) * 2.5 + (t.chill || 0) * 1.5 + (t.freeze ? 5 : 0) + hit * ((t.aoe || 0) + (t.chain || 0)) * 0.5 + (t.detonate || 0) * 2;
+    }
     case 'smite': return amount + t.heal * 0.6;
     case 'heal': return amount * 0.6;
-    case 'guard': return 4 + (t.base || 0) * 0.6;
+    case 'guard': return 4 + (t.base || 0) * 0.6 + (t.chill || 0) * 1.5;
     case 'poison': return t.base * 2.5;
     case 'gold': return 3;
     case 'jackpot': return 14;

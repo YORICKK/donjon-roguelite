@@ -484,7 +484,8 @@ export function rollLoot(rng, levelId, boost = 0, tile = rng.chance(TILE_LOOT_CH
   const order = Object.keys(RARITY);
   if (boost) rarity = order[Math.min(order.length - 1, order.indexOf(rarity) + boost)];
   for (let r = order.indexOf(rarity); r >= 0; r--) {
-    const pool = Object.keys(ITEMS).filter((id) => !ITEMS[id].companion && !!ITEMS[id].tile === tile && ITEMS[id].rarity === order[r] && ITEMS[id].tier <= (level.rank || level.id));
+    // refonte Mage : seules les tuiles de sort (avec une école) tombent en butin, jamais leurs versions améliorées
+    const pool = Object.keys(ITEMS).filter((id) => !ITEMS[id].companion && !!ITEMS[id].tile === tile && (!tile || (ITEMS[id].school && !ITEMS[id].upgradeOf)) && ITEMS[id].rarity === order[r] && ITEMS[id].tier <= (level.rank || level.id));
     if (pool.length) return rng.pick(pool);
   }
   return tile ? 't_epee' : 'dague_rouillee';
@@ -586,19 +587,47 @@ function dmgBonusOf(players, uid, c) {
  * Applique une tuile (roue principale ou roue d'ulti). mult : multiplicateur (Jackpot).
  * Retourne { dealt, part, stat, guard }.
  */
-function applyTile(game, players, uid, c, t, bonus, mult, halve) {
+/** Inflige des dégâts aux sbires encore debout (hors cible) : tous (aoe) ou les 2 premiers (rebond). */
+function hitPack(game, amount, count = Infinity) {
+  let total = 0;
+  for (const m of Object.values(game.pack || {}).filter((x) => x.hp > 0).slice(0, count)) {
+    m.hp -= amount;
+    total += amount;
+  }
+  return total;
+}
+
+function applyTile(game, players, uid, c, t, bonus, mult, halve, ctx = { feu: 0, givre: 0, foudre: 0, arcane: 0 }) {
   const e = ENEMIES[game.enemy.id];
+  const en = game.enemy;
   const statMod = t.stat ? Math.max(0, c.stats[t.stat]) : 0;
-  const amount = (t.base || 0) + (t.mult || 1) * statMod;
+  // Résonance : chaque sort arcanique déjà lancé ce tour renforce les suivants
+  const resonance = t.school === 'arcane' && ctx.arcane ? 2 * ctx.arcane : 0;
+  const amount = (t.base || 0) + (t.mult || 1) * statMod + resonance;
   const out = { dealt: 0, part: `${t.icon} ${t.name}`, stat: null, guard: false };
   if (t.kind === 'dmg' || t.kind === 'smite' || t.kind === 'gold') {
     const perHit = t.kind === 'gold' ? 2 : Math.max(1, amount + bonus);
     let d = perHit * (t.hits || 1) * (t.undead && e.undead ? t.undead : 1) * mult;
+    // Fracas : la foudre brise la glace (dégâts doublés, le froid disparaît)
+    const shatter = t.school === 'foudre' && (en.chill > 0 || en.frozen);
+    if (shatter) { d *= 2; en.chill = 0; }
     if (halve) d = Math.ceil(d / 2);
-    game.enemy.hp -= d;
+    en.hp -= d;
     out.dealt = d;
     out.stat = t.stat || null;
-    out.part += ` (${d})`;
+    out.part += ` (${d})${shatter ? ' ⚡❄️ Fracas !' : ''}${resonance ? ` 🔮+${resonance}` : ''}`;
+    // Dégâts sur les sbires
+    if (t.aoe) out.dealt += hitPack(game, Math.max(1, Math.round(d * t.aoe)));
+    if (t.chain) out.dealt += hitPack(game, Math.max(1, Math.round(d * t.chain)), 2);
+    // Combustion : un 2e sort de feu fait exploser la brûlure ; « detonate » le fait toujours, plus fort
+    const blast = (t.detonate || (t.school === 'feu' && ctx.feu ? 2 : 0)) * (en.burn || 0);
+    if (blast > 0) {
+      en.hp -= blast;
+      out.dealt += blast;
+      out.part += ` 💥 Combustion (${blast})`;
+      en.burn = 0;
+    }
+    if (t.burn) en.burn = (en.burn || 0) + t.burn * mult;
     if (t.kind === 'gold') game.gold = (game.gold || 0) + t.base * mult;
     if (t.kind === 'smite') healAll(game, t.heal * mult, players, [], false);
   } else if (t.kind === 'heal') {
@@ -608,7 +637,12 @@ function applyTile(game, players, uid, c, t, bonus, mult, halve) {
   } else if (t.kind === 'guard') {
     out.guard = true;
     if (t.base) healAll(game, t.base * mult, players, [], false);
-  } else if (t.kind === 'poison') {
+  }
+  // Givre : froid (l'ennemi frappe moins fort) et gel (il perd son action)
+  if (t.chill) en.chill = Math.min(2, (en.chill || 0) + t.chill);
+  if (t.freeze) { en.frozen = true; out.part += ' 🧊 gelé !'; }
+  if (t.aoe && (t.chill || t.freeze)) for (const m of Object.values(game.pack || {})) if (m.hp > 0) { if (t.chill) m.chill = Math.min(2, (m.chill || 0) + t.chill); if (t.freeze) m.frozen = true; }
+  if (t.school) ctx[t.school] = (ctx[t.school] || 0) + 1; else if (t.kind === 'poison') {
     game.enemy.poison = 3;
     game.enemy.poisonDmg = Math.max(game.enemy.poisonDmg || 0, t.base * mult);
   } else if (t.kind === 'bless') {
@@ -670,6 +704,7 @@ function spinWheels(game, players, rng, lines) {
     let dealt = 0, mainStat = null;
     const parts = [];
     const ults = [];
+    const ctx = { feu: 0, givre: 0, foudre: 0, arcane: 0 };
     for (const t of tiles) {
       if (t.kind === 'ult') {
         parts.push(`${t.icon} ${t.name} !`);
@@ -678,7 +713,7 @@ function spinWheels(game, players, rng, lines) {
       }
       if (t.kind === 'jackpot') { parts.push(`${t.icon} JACKPOT`); continue; }
       const mult = t.kind === 'respin' ? 1 : jm;
-      const r = applyTile(game, players, uid, c, t, bonus(), mult, halve);
+      const r = applyTile(game, players, uid, c, t, bonus(), mult, halve, ctx);
       dealt += r.dealt;
       guarded ||= r.guard;
       if (r.stat && (!mainStat || r.dealt > 0)) mainStat = r.stat;
@@ -694,7 +729,7 @@ function spinWheels(game, players, rng, lines) {
       const uparts = [];
       for (const i of up) {
         const ut = TILES[def.wheel[i]];
-        const r = applyTile(game, players, uid, c, ut, bonus(), jm, halve);
+        const r = applyTile(game, players, uid, c, ut, bonus(), jm, halve, ctx);
         ud += r.dealt;
         guarded ||= r.guard;
         if (r.stat && r.dealt > 0) mainStat = r.stat;
@@ -714,8 +749,14 @@ function spinWheels(game, players, rng, lines) {
 function enemyAct(game, players, rng, lines, { failed, guarded }) {
   const { e, dmgMax } = enemyStats(game);
   const intent = game.enemy.intent;
-  const dmg = () => Math.max(1, Math.round(rng.int(Math.ceil(dmgMax / 2), Math.round(dmgMax)) + game.enemy.rage));
+  const cold = 1 - 0.25 * Math.min(2, game.enemy.chill || 0);
+  const dmg = () => Math.max(1, Math.round((rng.int(Math.ceil(dmgMax / 2), Math.round(dmgMax)) + game.enemy.rage) * cold));
   let acted = null;
+  if (game.enemy.frozen) {
+    lines.push(`🧊 ${e.name} est gelé et ne peut pas agir.`);
+    game.enemy.frozen = false;
+    return null;
+  }
   if (intent === 'attack' && failed && !guarded) {
     hurt(game, randomAlive(game, rng), dmg(), players, lines); acted = 'attack';
   } else if (intent === 'heavy') {
@@ -901,6 +942,17 @@ export function resolveChoice(gameIn, players, choiceId, seed) {
       (game._pets ||= []).push({ uid, kind: 'phoenix' });
     }
   }
+  if (game.enemy && !game.enemy.fled && fight) {
+    // Brûlure (chef et sbires) : inflige sa valeur puis baisse de 1 ; le froid retombe peu à peu
+    for (const u of [game.enemy, ...Object.values(game.pack || {})]) {
+      if (u.burn > 0 && u.hp > 0) {
+        u.hp -= u.burn;
+        if (u === game.enemy) lines.push(`🔥 ${ENEMIES[u.id].name} brûle (−${u.burn} PV).`);
+        u.burn -= 1;
+      }
+      if (u.chill > 0 && !u.frozen) u.chill -= 1;
+    }
+  }
   if (game.enemy && !game.enemy.fled && fight && game.enemy.poison > 0 && game.enemy.hp > 0) {
     game.enemy.hp -= game.enemy.poisonDmg || 3;
     game.enemy.poison -= 1;
@@ -908,6 +960,18 @@ export function resolveChoice(gameIn, players, choiceId, seed) {
   }
   if (game.enemy && !game.enemy.fled) {
     const e = ENEMIES[game.enemy.id];
+    // Sbires tombés sous les sorts de zone (pas la cible) : récompenses de sbire, puis on les retire
+    const fallen = Object.values(game.pack || {}).filter((m) => m.hp <= 0);
+    if (fallen.length) {
+      for (const m of fallen) {
+        const de = ENEMIES[m.id];
+        game.kills = (game.kills || 0) + 1;
+        lines.push(`🏆 ${de.name} (sbire) est vaincu !`);
+        gainGold(game, Math.round(rng.int(de.gold[0], de.gold[1]) * PACK.gold), lines);
+        gainXp(game, Math.round(de.xp * PACK.xp));
+      }
+      game.pack = Object.values(game.pack).filter((m) => m.hp > 0);
+    }
     // Ennemis vaincus : les dégâts en trop passent au suivant ; la salle est finie quand tout le monde est tombé
     while (game.enemy.hp <= 0) {
       const dead = game.enemy;
