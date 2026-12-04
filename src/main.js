@@ -15,7 +15,9 @@ import { ENEMIES, INTENTS } from './data/events.js';
 import { STATUS } from './data/run.js';
 import { esc } from './ui/dom.js';
 import { toast } from './ui/dom.js';
-import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel } from './ui/views.js';
+import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel, renderSanctuary } from './ui/views.js';
+import { TALENTS, talentState, talentSum, GRIMOIRE_COST, grimoireLocked, shardsFor } from './data/meta.js';
+import { pactSum } from './data/relics.js';
 import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
 import { SKINS, skinUnlocked, unlockedSkins, currentSkin, skinWheel } from './data/skins.js';
 import { todayKey, dailyPact, dailySeed } from './data/daily.js';
@@ -73,6 +75,7 @@ function render() {
   else if (app.screen === 'menu') html = renderMenu(app);
   else if (app.screen === 'inventory') html = renderInventory(app);
   else if (app.screen === 'leaderboard') html = renderLeaderboard(app);
+  else if (app.screen === 'sanctuary') html = renderSanctuary(app);
   else if (!L) html = '<div class="screen"><div class="panel">Connexion au salon…</div></div>';
   else if (L.status === 'playing' && L.game) html = renderGame(app, L);
   else html = renderLobby(app, L);
@@ -523,6 +526,11 @@ async function maybeSaveRun() {
     Promise.resolve(upd({ [`players/${app.uid}/heroLevel`]: app.heroGain.after })).catch(() => {});
   }
   const skinsBefore = unlockedSkins(app.profile);
+  // Éclats : chaque run en rapporte, même perdue (pactes et talents en donnent plus)
+  const myTalents = Object.keys(app.profile.talents || {});
+  const shardN = shardsFor(g, { pactMult: pactSum(g, 'shards'), talentMult: talentSum(myTalents, 'shardMult') });
+  app.profile.shards = (app.profile.shards || 0) + shardN;
+  app.shardGain = { runKey, n: shardN, total: app.profile.shards };
   const inv = { ...(app.profile.inventory || {}) };
   for (const id of keptLoot(g)) inv[id] = (inv[id] || 0) + 1;
   app.profile.inventory = inv;
@@ -568,6 +576,14 @@ function saveWheel(classId, wheel) {
   app.wheelSaveT = setTimeout(() => profiles.save(app.uid, app.profile).catch((e) => console.error(e)), 600);
 }
 
+/** Talents ou grimoire modifiés : sauvegarde, et mise à jour du salon en cours. */
+function afterMetaChange(msg) {
+  toast(msg);
+  Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e));
+  if (app.lobby && app.lobby.status === 'lobby') upd({ [`players/${app.uid}/talents`]: app.profile.talents || {}, [`players/${app.uid}/grimoire`]: app.profile.grimoire || {} });
+  render();
+}
+
 // ---------- Actions ----------
 const actions = {
   async solo() {
@@ -593,6 +609,29 @@ const actions = {
     upd({ [`pacts/${el.dataset.id}`]: L.pacts?.[el.dataset.id] ? null : true });
   },
   info(el) { toast(el.dataset.text); },
+  // ---------- Sanctuaire ----------
+  sanctuary() { app.sanctFrom = app.screen === 'menu' ? 'menu' : app.lobby ? 'lobby' : 'menu'; app.screen = 'sanctuary'; render(); },
+  sanctBack() { app.screen = app.sanctFrom === 'lobby' && app.lobby ? 'lobby' : 'menu'; render(); },
+  sanctTab(el) { app.sanctTab = el.dataset.id; render(); },
+  buyTalent(el) {
+    const id = el.dataset.id;
+    const st = talentState(app.profile, id);
+    if (st === 'owned') return;
+    if (st === 'locked') { toast('🔒 Prenez d’abord le talent précédent de cette branche.'); return; }
+    if (st === 'poor') { toast(`Il faut 💎 ${TALENTS[id].cost} éclats.`); return; }
+    app.profile.shards -= TALENTS[id].cost;
+    app.profile.talents = { ...(app.profile.talents || {}), [id]: true };
+    afterMetaChange(`🌳 Talent appris : ${TALENTS[id].name}`);
+  },
+  learnSpell(el) {
+    const id = el.dataset.id;
+    if (!grimoireLocked(id) || app.profile.grimoire?.[id]) return;
+    const cost = GRIMOIRE_COST[TILES[id].rarity];
+    if ((app.profile.shards || 0) < cost) { toast(`Il faut 💎 ${cost} éclats.`); return; }
+    app.profile.shards -= cost;
+    app.profile.grimoire = { ...(app.profile.grimoire || {}), [id]: true };
+    afterMetaChange(`📖 Sort appris : ${TILES[id].icon} ${TILES[id].name} — il peut maintenant tomber en butin.`);
+  },
   async endless() {
     app.solo = true;
     await enterLobby(soloLobbies, `SOLO-${app.uid}`, true, ENDLESS_START);

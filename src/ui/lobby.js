@@ -79,7 +79,7 @@ export function renderLobby(app, L) {
         </div>
         <div>
           <h3>Donjon</h3>
-          ${isHost ? `<select data-change="level" aria-label="Niveau">
+          ${isHost && !L.daily ? `<select data-change="level" aria-label="Niveau">
             <option value="${ENDLESS_START}" ${isEndless(L.levelId) ? 'selected' : ''}>♾️ Mode infini</option>
             ${LEVELS.map((l) => `<option value="${l.id}" ${l.id === L.levelId ? 'selected' : ''} ${l.id > maxLevel ? 'disabled' : ''}>
               ${l.id > maxLevel ? '🔒' : '🏰'} ${l.id}. ${esc(l.name)}</option>`).join('')}

@@ -42,6 +42,7 @@ export function renderMenu(app) {
       <input name="code" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" enterkeyhint="go" style="text-transform:uppercase;letter-spacing:0.2em;text-align:center" required />
       <button>Rejoindre</button>
     </form>
+    <button class="sanct-btn" data-action="sanctuary">🕯️ Sanctuaire · 💎 ${app.profile.shards || 0}</button>
     <button data-action="inventory">🎒 Inventaire (${inv})</button>
     <div class="row"><button data-action="leaderboard">🏆 Classement infini</button><button data-action="dailyBoard">🗓️ Classement du jour</button></div>
     ${accountBlock(app, 'menu')}

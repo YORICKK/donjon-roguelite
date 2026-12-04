@@ -327,7 +327,7 @@ function enterRoom(game, seed) {
       if (!offers.some((o) => o.id === id)) offers.push({ kind: 'consumable', id, price: CONSUMABLES[id].price });
     }
     const pet = rng.chance(0.25);
-    const item = pet ? rollCompanion(rng, game.levelId) : rollLoot(rng, game.levelId, rng.chance(0.3) ? 1 : 0);
+    const item = pet ? rollCompanion(rng, game.levelId) : rollLoot(rng, game.levelId, rng.chance(0.3) ? 1 : 0, undefined, game.grimoire || null);
     offers.push({ kind: 'item', id: item, price: Math.round(ITEM_PRICES[ITEMS[item].rarity] * (pet ? 1.3 : 1)) });
     game.shop = offers;
   }

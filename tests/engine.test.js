@@ -536,3 +536,26 @@ test('runs variées : pactes, talents, reliques, forge, malédictions, biblioth�
   ({ before, after } = fake('library', 'bibliotheque_engloutie', 'etudier'));
   assert.ok(after.party.a.wheel.filter((id) => TILES[id]?.school).length > before.party.a.wheel.filter((id) => TILES[id]?.school).length, 'de nouveaux sorts');
 });
+
+test('Sanctuaire : éclats à chaque run (même perdue), talents en chaîne, grimoire qui filtre le butin', async () => {
+  const { shardsFor, talentState, TALENTS, grimoireSpells, grimoireLocked } = await import('../src/data/meta.js');
+  const { rollLoot } = await import('../src/core/engine.js');
+  const { Rng } = await import('../src/core/rng.js');
+  const lost = shardsFor({ roomIndex: 3, kills: 2, outcome: 'defeat' });
+  const won = shardsFor({ roomIndex: 6, kills: 6, bosses: 1, outcome: 'victory' });
+  assert.ok(lost >= 1 && won > lost, `défaite ${lost}, victoire ${won}`);
+  assert.ok(shardsFor({ roomIndex: 6, kills: 6, bosses: 1, outcome: 'victory' }, { pactMult: 0.5 }) > won, 'les pactes rapportent plus');
+  assert.equal(talentState({ shards: 100 }, 'pu2'), 'locked', 'il faut le talent précédent');
+  assert.equal(talentState({ shards: 100, talents: { pu1: true } }, 'pu2'), 'buyable');
+  assert.equal(talentState({ shards: 1 }, 'pu1'), 'poor');
+  assert.equal(Object.keys(TALENTS).length, 15);
+  // sans grimoire, aucun sort verrouillé ne tombe ; avec, il peut tomber
+  const locked = grimoireSpells();
+  assert.ok(locked.length >= 8 && locked.every(grimoireLocked));
+  const drops = new Set();
+  for (let i = 0; i < 400; i++) drops.add(rollLoot(new Rng(`g${i}`), 6, 2, true, []));
+  assert.ok(![...drops].some((id) => locked.includes(id)), 'grimoire vide : pas de sort épique ou légendaire');
+  const learned = new Set();
+  for (let i = 0; i < 400; i++) learned.add(rollLoot(new Rng(`g${i}`), 6, 2, true, [locked[0], locked[1]]));
+  assert.ok([...learned].some((id) => id === locked[0] || id === locked[1]), 'un sort appris peut tomber');
+});

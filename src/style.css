@@ -625,3 +625,29 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .runstats .relic { cursor: pointer; filter: drop-shadow(0 0 3px #ffd36b88); }
 .runstats .pact-ico { filter: drop-shadow(0 0 3px #ff4a4a99); }
 .daily-btn { background: linear-gradient(135deg, #3a2a6a, #1a1230); border-color: #8a6aff; }
+
+/* ---------- Sanctuaire ---------- */
+.sanctuary { max-width: min(1000px, 96vw); }
+.sanct-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sanct-head h2 { margin: 0; }
+.sanct-head .shards { font-size: 1.1rem; color: #bfe9ff; text-shadow: 0 0 8px #5fb8e6; }
+.sanct-head .seg-tabs { display: flex; gap: 4px; }
+.sanct-head .seg-tabs button { padding: 3px 10px; min-height: 0; width: auto; font-size: 0.8rem; border-radius: 99px; }
+.sanct-head .seg-tabs button.on { background: var(--gold, #e3b25a); color: #1b0f08; }
+.talent-tree { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.branch { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.branch h3 { margin: 0 0 4px; text-align: center; }
+.branch .link { width: 3px; height: 8px; margin: 0 auto; background: #4a3420; }
+.talent { display: grid; gap: 1px; text-align: left; padding: 5px 8px; min-height: 0; font-size: 0.75rem; line-height: 1.2; border: 2px solid #3a2a18; background: #150c07; }
+.talent .cost { justify-self: end; font-size: 0.72rem; }
+.talent.owned { border-color: var(--bc); background: linear-gradient(135deg, color-mix(in srgb, var(--bc) 35%, #150c07), #150c07); }
+.talent.buyable { border-color: var(--bc); box-shadow: 0 0 8px var(--bc); }
+.talent.locked, .talent.poor { opacity: 0.55; }
+.grimoire { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.spell-card { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; text-align: left; padding: 5px 8px; min-height: 0; font-size: 0.75rem; border: 2px solid var(--rc); border-left: 6px solid var(--tc); background: #150c07; }
+.spell-card .ico { font-size: 1.3rem; }
+.spell-card.owned { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 30%, #150c07), #150c07); }
+.spell-card.poor { opacity: 0.6; }
+.sanct-btn { background: linear-gradient(135deg, #12324a, #0a1520); border-color: #5fb8e6; }
+.shard-line button { margin-left: 8px; width: auto; min-height: 0; padding: 2px 10px; }
+@media (orientation: landscape) and (max-height: 500px) { .talent-tree { gap: 6px; } .talent { padding: 3px 6px; } }

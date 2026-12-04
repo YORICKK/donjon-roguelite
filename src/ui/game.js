@@ -4,6 +4,7 @@ import { ITEMS } from '../data/items.js';
 import { TILES, ULT_WHEELS, sanitizeWheel, tileColor } from '../data/wheel.js';
 import { skinWheel } from '../data/skins.js';
 import { RELICS, PACTS } from '../data/relics.js';
+import { shardLine } from './sanctuary.js';
 import { wheelSvg } from './wheel.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { ENEMIES, ROOM_TYPE_LABELS, INTENTS } from '../data/events.js';
@@ -286,6 +287,7 @@ function renderOver(app, L) {
     <h3>Objets conservés ${inParty ? '' : '(spectateur)'}</h3>
     <div class="items">${kept.length ? kept.map((id) => itemChip(id)).join('') : '<span class="muted">Aucun.</span>'}</div>
     ${app.heroGain && inParty && app.heroGain.runKey === `${app.code}|${L.seed}` ? heroGainLine(app.heroGain) : ''}
+    ${app.shardGain && inParty && app.shardGain.runKey === `${app.code}|${L.seed}` ? shardLine(app.shardGain) : ''}
     <div class="action-bar">
       ${isHost ? '<button class="primary grow" data-action="relobby">Nouveau run</button>' : ''}
       <button data-action="leave">Menu</button>
@@ -301,6 +303,7 @@ function renderOver(app, L) {
     <h3>Objets conservés ${inParty ? '' : '(spectateur)'}</h3>
     <div class="items">${kept.length ? kept.map((id) => itemChip(id)).join('') : '<span class="muted">Aucun.</span>'}</div>
     ${app.heroGain && inParty && app.heroGain.runKey === `${app.code}|${L.seed}` ? heroGainLine(app.heroGain) : ''}
+    ${app.shardGain && inParty && app.shardGain.runKey === `${app.code}|${L.seed}` ? shardLine(app.shardGain) : ''}
     ${win && g.levelId < LEVELS.length ? `<p class="result-ok">🔓 Niveau ${g.levelId + 1} débloqué : ${esc(getLevel(g.levelId + 1).name)} !</p>` : ''}
     <div class="action-bar">
       ${isHost ? '<button class="primary grow" data-action="relobby">Nouveau run</button>' : ''}
