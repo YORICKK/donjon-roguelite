@@ -127,6 +127,42 @@ await step('Classement du mode infini : écran et retour au menu', async () => {
   await lb.waitForSelector('[data-action="endless"]');
 });
 
+await step('Sanctuaire : talents et grimoire, retour au menu', async () => {
+  const p = await openPage('Sanctuaire');
+  await click(p, '[data-action="sanctuary"]');
+  await p.waitForSelector('.talent-tree');
+  await click(p, '[data-action="sanctTab"][data-id="grimoire"]');
+  await p.waitForSelector('.grimoire .spell-card');
+  await click(p, '[data-action="sanctBack"]');
+  await p.waitForSelector('[data-action="endless"]');
+});
+
+await step('Défi du jour : salon en mode infini avec le pacte du jour', async () => {
+  const p = await openPage('Defi');
+  await click(p, '[data-action="daily"]');
+  await p.waitForSelector('.pact.on', { state: 'attached' });
+  await click(p, '[data-action="leave"]');
+  await p.waitForSelector('[data-action="endless"]');
+});
+
+await step('Maître du donjon : construire, assaut des héros, résultat, raids', async () => {
+  const p = await openPage('Maitre');
+  await click(p, '[data-action="dm"]');
+  await p.waitForSelector('.dm-track');
+  await click(p, '[data-action="dmSmart"]');
+  await click(p, '[data-action="dmAssault"]');
+  await p.waitForSelector('.dm-watch');
+  await p.waitForTimeout(2500);
+  await click(p, '[data-action="dmSkip"]');
+  await p.waitForSelector('[data-action="dmBack"]');
+  await click(p, '[data-action="dmBack"]');
+  await click(p, '[data-action="raids"]');
+  await p.waitForSelector('.raid-target');
+  await click(p, '[data-action="dm"]');
+  await click(p, '[data-action="menu"]');
+  await p.waitForSelector('[data-action="endless"]');
+});
+
 await step('Multijoueur à 2 onglets : créer, rejoindre, prêts, lancer', async () => {
   const host = await openPage('Hote');
   await click(host, '[data-action="create"]');
