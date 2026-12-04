@@ -560,28 +560,87 @@ test('Sanctuaire : éclats à chaque run (même perdue), talents en chaîne, gri
   assert.ok([...learned].some((id) => id === locked[0] || id === locked[1]), 'un sort appris peut tomber');
 });
 
-test('Maître du donjon : budget, assaut déterministe (rejouable), récompenses et captifs', async () => {
-  const DM = await import('../src/core/dungeonmaster.js');
-  const profile = { dm: { level: 3 } };
-  const cat = DM.dmCatalog(profile);
-  const lay = DM.smartLayout(profile, 'test');
-  assert.equal(DM.validateLayout(lay, profile), null, 'le donjon conseillé est valide');
-  assert.ok(DM.layoutCost(lay) <= cat.budget);
-  assert.ok(DM.validateLayout({ rooms: Array(cat.slots).fill({ kind: 'elite', id: cat.monsters[0] }), boss: lay.boss }, profile), 'trop de salles refusé');
-  const heroes = DM.heroParty('seed-1', 3);
-  const a = DM.simulateRaid(lay, heroes, 'seed-1', { levelId: DM.raidLevelId(3) });
-  const b = DM.simulateRaid(lay, heroes, 'seed-1', { levelId: DM.raidLevelId(3), keepFrames: false });
-  assert.deepEqual([a.depth, a.dmWin, a.reached], [b.depth, b.dmWin, b.reached], 'même graine, même assaut (replay des raids)');
-  assert.ok(a.frames.length > 3 && a.total === lay.rooms.length + 1);
-  // sur plusieurs assauts, le maître gagne parfois et perd parfois
-  let wins = 0;
-  for (let i = 0; i < 20; i++) wins += DM.simulateRaid(lay, DM.heroParty(`s${i}`, 3), `s${i}`, { levelId: DM.raidLevelId(3), keepFrames: false }).dmWin ? 1 : 0;
-  assert.ok(wins > 0 && wins < 20, `maître : ${wins}/20 victoires`);
-  // récompenses : XP, niveau, éclats, captifs
-  const p = { shards: 0, dm: { level: 1, xp: 0 } };
-  const res = { dmWin: true, total: 5, reached: 1, depth: 2, fallen: [{ name: 'X', classId: 'guerrier', heroLevel: 1 }] };
-  const rw = DM.raidRewards(res);
-  DM.applyRaidRewards(p, res, rw);
-  assert.equal(p.dm.captives.length, 1);
-  assert.ok(p.shards > 0 && (p.dm.xp > 0 || p.dm.level > 1));
+test('Maître du donjon : boutique, fusions, placement, creusage', async () => {
+  const E = await import('../src/dm/engine.js');
+  const run = E.newRun({}, 'test-run');
+  assert.equal(run.rooms.length, 3);
+  assert.equal(run.rooms.flatMap((r) => r.s).filter(Boolean).length, 3, 'le premier donjon est déjà peuplé');
+  assert.equal(run.wave.heroes.length, 2);
+  assert.ok(run.shop.length >= 5 && run.shop.every(Boolean));
+  // trois rats identiques fusionnent en un rat ★2, qui reste là où il était posé
+  run.gold = 20;
+  run.shop = ['rat_geant', 'rat_geant', 'gobelin', 'pics', 'filet'];
+  assert.deepEqual(E.buy(run, 0).merged, []);
+  const r = E.buy(run, 1);
+  assert.equal(r.merged.length, 1);
+  assert.equal(r.merged[0].star, 2);
+  const rats = [...run.rooms.flatMap((x) => x.s), ...run.bench].filter((c) => c?.id === 'rat_geant');
+  assert.equal(rats.length, 1);
+  assert.ok(run.rooms[0].s.includes(rats[0]), 'la carte fusionnée garde sa place');
+  assert.equal(run.gold, 16);
+  // pose, échange, retrait, vente
+  E.buy(run, 2);
+  const gob = run.bench[run.bench.length - 1];
+  assert.equal(E.place(run, gob.uid, 2, 1), null);
+  assert.equal(run.rooms[2].s[1], gob);
+  assert.equal(E.place(run, rats[0].uid, 2, 1), null, 'échange entre deux emplacements');
+  assert.equal(run.rooms[2].s[1].id, 'rat_geant');
+  const gold = run.gold;
+  assert.equal(E.sell(run, gob.uid), null);
+  assert.ok(run.gold > gold);
+  // creuser : une salle de plus, coût croissant
+  run.gold = 100;
+  const c1 = E.digCost(run);
+  assert.equal(E.dig(run), null);
+  assert.equal(run.rooms.length, 4);
+  assert.ok(E.digCost(run) > c1);
+  // réserve pleine : achat refusé
+  run.bench = Array.from({ length: 6 }, (_, i) => ({ uid: 'b' + i, id: 'filet', star: 1 + (i % 2) }));
+  run.shop = ['ogre'];
+  assert.equal(typeof E.buy(run, 0), 'string');
+});
+
+test('Maître du donjon : assaut déterministe, sorts rejouables, partie complète, âmes', async () => {
+  const E = await import('../src/dm/engine.js');
+  const D = await import('../src/dm/data.js');
+  const run = E.newRun({}, 'det');
+  E.autoBuild(run);
+  const dungeon = { rooms: run.rooms, heart: run.heart, spells: run.spells, night: 1 };
+  const a = E.runAssault(dungeon, run.wave.heroes, 'seed-a');
+  const b = E.runAssault(dungeon, run.wave.heroes, 'seed-a');
+  assert.equal(a.tick, b.tick);
+  assert.equal(a.dmWin, b.dmWin);
+  assert.equal(a.heart.hp, b.heart.hp);
+  // un assaut joué « à la main » se rejoue à l'identique avec la liste des sorts lancés
+  const live = E.createAssault(dungeon, run.wave.heroes, 'seed-b', { mana: 10 });
+  while (!live.over) {
+    E.stepAssault(live);
+    if (live.mode === 'fight' && E.canCast(live, 'eboulement')) E.castSpell(live, 'eboulement');
+    live.events.length = 0;
+  }
+  assert.ok(live.cast.length > 0, 'des sorts ont été lancés');
+  const replay = E.runAssault(dungeon, run.wave.heroes, 'seed-b', { casts: live.cast, mana: 10 });
+  assert.equal(replay.tick, live.tick);
+  assert.equal(replay.dmWin, live.dmWin);
+  // une partie complète se termine (victoire à la nuit 15 ou Cœur brisé), sans tableaux imbriqués à publier
+  for (const seed of ['p1', 'p2', 'p3']) {
+    const g = E.newRun({}, seed);
+    while (!g.over) {
+      E.autoBuild(g);
+      const s = E.runAssault({ ...g }, g.wave.heroes, `${seed}|${g.night}`, { mana: g.manaStart });
+      E.endNight(g, E.assaultResult(s));
+    }
+    assert.ok(g.night <= D.NIGHTS && g.history.length === g.night);
+    assert.ok(E.soulsFor(g) >= 0);
+    const pub = E.publishable(g, 'Testeur', 3);
+    assert.ok(pub.rooms.every((r) => !Array.isArray(r)), 'Firestore refuse les tableaux de tableaux');
+    assert.ok(Number.isInteger(pub.level) && pub.level >= 1);
+  }
+  // difficulté : les héros d'un Cauchemar sont plus robustes
+  const easy = E.createAssault({ ...dungeon, diff: 'apprenti' }, run.wave.heroes, 'x');
+  const hard = E.createAssault({ ...dungeon, diff: 'cauchemar' }, run.wave.heroes, 'x');
+  assert.ok(hard.heroes[0].max > easy.heroes[0].max);
+  // déblocages : un palier exige le précédent
+  assert.equal(D.unlockState({ souls: 99 }, 'tier3'), 'locked');
+  assert.equal(D.unlockState({ souls: 99, unlocks: { tier2: true } }, 'tier3'), 'buyable');
 });

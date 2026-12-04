@@ -23,6 +23,19 @@ export function emptyProfile(name) {
 }
 
 /** Fusionne deux progressions (ex. invité -> compte Google existant) : objets additionnés, meilleur niveau. */
+/** Mode « Maître du donjon » : âmes cumulées, déblocages réunis, meilleur record, partie en cours gardée. */
+function mergeDm(a, b) {
+  if (!a || !b) return a || b || undefined;
+  return {
+    ...b, ...a,
+    souls: (a.souls || 0) + (b.souls || 0),
+    unlocks: { ...(b.unlocks || {}), ...(a.unlocks || {}) },
+    best: Math.max(a.best || 0, b.best || 0),
+    captives: [...(a.captives || []), ...(b.captives || [])].slice(-12),
+    run: a.run || b.run || null,
+  };
+}
+
 export function mergeProfiles(a, b) {
   if (!a) return b ? { ...b } : null;
   if (!b) return { ...a };
@@ -43,5 +56,6 @@ export function mergeProfiles(a, b) {
     unlockedLevel: Math.max(a.unlockedLevel || 1, b.unlockedLevel || 1),
     runs: (a.runs || 0) + (b.runs || 0),
     wins: (a.wins || 0) + (b.wins || 0),
+    dmMode: mergeDm(a.dmMode, b.dmMode),
   };
 }

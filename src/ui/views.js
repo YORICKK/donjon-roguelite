@@ -3,6 +3,5 @@
 export { ROOM_ICONS, portraitUrl, itemChip, tileChip, currentWheel } from './common.js';
 export { renderName, renderMenu, renderLeaderboard, renderInventory } from './menu.js';
 export { renderSanctuary } from './sanctuary.js';
-export { renderDm, renderDmWatch, renderRaids } from './dm.js';
 export { renderLobby } from './lobby.js';
 export { renderGame } from './game.js';

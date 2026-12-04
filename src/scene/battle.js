@@ -511,6 +511,8 @@ export function createBattleScene(canvas, hudRoot) {
       scene.traverse((o) => { if (o.isLight && o.visible) lights++; });
       return { fps: Math.round(fps), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, lights, pixelRatio: renderer.getPixelRatio() };
     },
+    /** Met la scène en pause (autre mode de jeu affiché) : plus aucun rendu. */
+    setPaused(p) { if (p === !running) return; running = !p; canvas.style.visibility = p ? 'hidden' : ''; if (running) { clock.getDelta(); requestAnimationFrame(tick); } },
     dispose() { running = false; renderer.dispose(); window.removeEventListener('resize', resize); },
   };
 }

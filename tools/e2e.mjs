@@ -145,21 +145,29 @@ await step('Défi du jour : salon en mode infini avec le pacte du jour', async (
   await p.waitForSelector('[data-action="endless"]');
 });
 
-await step('Maître du donjon : construire, assaut des héros, résultat, raids', async () => {
+await step('Maître du donjon : difficulté, boutique, pose, nuit jouée, grimoire, raids', async () => {
   const p = await openPage('Maitre');
   await click(p, '[data-action="dm"]');
-  await p.waitForSelector('.dm-track');
-  await click(p, '[data-action="dmSmart"]');
-  await click(p, '[data-action="dmAssault"]');
-  await p.waitForSelector('.dm-watch');
-  await p.waitForTimeout(2500);
-  await click(p, '[data-action="dmSkip"]');
-  await p.waitForSelector('[data-action="dmBack"]');
-  await click(p, '[data-action="dmBack"]');
-  await click(p, '[data-action="raids"]');
+  await click(p, '[data-act="newRun"]');
+  await click(p, '[data-act="diff"][data-id="apprenti"]');
+  await click(p, '[data-act="closeModal"]');
+  await click(p, '[data-act="buy"][data-i="0"]');
+  await click(p, '.lair-slot.empty');
+  await click(p, '[data-act="fight"]');
+  await p.waitForSelector('.dm-spell');
+  await click(p, '[data-act="speed"]');
+  await click(p, '[data-act="speed"]');
+  await p.waitForSelector('[data-act="nextNight"], [data-act="runEnd"]', { timeout: 90000 });
+  if (await p.$('[data-act="nextNight"]')) await click(p, '[data-act="nextNight"]');
+  else { await click(p, '[data-act="runEnd"]'); await click(p, '[data-act="home"]'); }
+  await click(p, '[data-act="home"]').catch(() => {});
+  await click(p, '[data-act="unlocks"]');
+  await p.waitForSelector('.dm-unlock');
+  await click(p, '[data-act="home"]');
+  await click(p, '[data-act="raids"]');
   await p.waitForSelector('.raid-target');
-  await click(p, '[data-action="dm"]');
-  await click(p, '[data-action="menu"]');
+  await click(p, '[data-act="home"]');
+  await click(p, '[data-act="quit"]');
   await p.waitForSelector('[data-action="endless"]');
 });
 

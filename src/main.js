@@ -15,10 +15,8 @@ import { ENEMIES, INTENTS } from './data/events.js';
 import { STATUS } from './data/run.js';
 import { esc } from './ui/dom.js';
 import { toast } from './ui/dom.js';
-import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel, renderSanctuary, renderDm, renderDmWatch, renderRaids } from './ui/views.js';
-import {
-  dmProgress, dmCatalog, defaultLayout, smartLayout, validateLayout, heroParty, simulateRaid, raidRewards, applyRaidRewards, raidLevelId,
-} from './core/dungeonmaster.js';
+import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel, renderSanctuary } from './ui/views.js';
+import { openDungeonMaster } from './dm/game.js';
 import { TALENTS, talentState, talentSum, GRIMOIRE_COST, grimoireLocked, shardsFor } from './data/meta.js';
 import { pactSum } from './data/relics.js';
 import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
@@ -79,9 +77,7 @@ function render() {
   else if (app.screen === 'inventory') html = renderInventory(app);
   else if (app.screen === 'leaderboard') html = renderLeaderboard(app);
   else if (app.screen === 'sanctuary') html = renderSanctuary(app);
-  else if (app.screen === 'dm') html = renderDm(app);
-  else if (app.screen === 'raids') html = renderRaids(app);
-  else if (app.screen === 'dmwatch' && app.dmRun) html = renderDmWatch(app);
+  else if (app.screen === 'dmmode') return;
   else if (!L) html = '<div class="screen"><div class="panel">Connexion au salon…</div></div>';
   else if (L.status === 'playing' && L.game) html = renderGame(app, L);
   else html = renderLobby(app, L);
@@ -286,68 +282,6 @@ function reactScene(g, players = app.lobby?.players || {}, latest = () => app.lo
   // les barres de PV se mettent à jour quand les coups portent
   setTimeout(() => { const g2 = latest(); if (g2) scene.setHud(hudData(g2, players)); }, Math.max(300, (dur || 0) - 700));
   return dur || 0;
-}
-
-// ---------- Maître du donjon : replay d'un assaut dans la scène de combat ----------
-function startReplay(run) {
-  clearTimeout(app.dmRun?.timer);
-  app.dmRun = { ...run, idx: 0, speed: app.dmRun?.speed || 1, done: false };
-  app.screen = 'dmwatch';
-  const f = run.res.final;
-  scene.build(f.rooms, getLevel(f.levelId));
-  app.builtSeed = 'dm-replay';
-  scene.jumpTo(0);
-  scene.setParty(replayParty(run.res.frames[0], run.players), true);
-  render();
-  app.dmRun.timer = setTimeout(stepReplay, 600);
-}
-const replayParty = (g, players) => Object.entries(g.party).map(([uid, m]) => ({ uid, classId: players[uid]?.classId, skin: null, alive: m.alive, pet: null }));
-function stepReplay() {
-  const run = app.dmRun;
-  if (!run || run.done || app.screen !== 'dmwatch') return;
-  const frames = run.res.frames;
-  if (run.idx >= frames.length - 1) { run.done = true; render(); return; }
-  run.idx += 1;
-  const g = frames[run.idx];
-  const prev = frames[run.idx - 1];
-  let wait = 200;
-  if (g.roomIndex !== prev.roomIndex) { scene.goToRoom(g.roomIndex); wait = 2300; }
-  scene.setParty(replayParty(g, run.players));
-  if (g.phase === 'vote' && g.enemy) {
-    const ev = enemyView(g);
-    scene.setRoomState({ packDead: ev.packDead, targetSlot: ev.targetSlot, enemyDead: ev.leaderDead, ...(ev.hpFrac !== null ? { enemyHpFrac: ev.hpFrac } : {}) });
-  }
-  if (g.lastResult && (g.phase === 'result' || (g.phase === 'over' && prev.phase !== 'over') || g.phase === 'levelup') && prev.phase !== 'result') {
-    wait = Math.max(1300, reactScene(g, run.players, () => app.dmRun?.res.frames[app.dmRun.idx]));
-  } else scene.setHud(hudData(g, run.players));
-  render();
-  run.timer = setTimeout(stepReplay, wait / run.speed);
-}
-function leaveReplay(to) {
-  clearTimeout(app.dmRun?.timer);
-  app.dmRun = null;
-  app.screen = to;
-  app.builtSeed = null;
-  scene.setHud(null);
-  syncScene();
-  render();
-}
-/** Héros prêts à combattre à partir d'une liste { name, classId, heroLevel }. */
-function heroesFrom(list, prefix = 'c') {
-  return Object.fromEntries(list.map((h, i) => [`${prefix}${i}`, { name: h.name, classId: h.classId, equipped: [], wheel: classStarterWheel(h.classId), heroLevel: h.heroLevel || 1 }]));
-}
-async function loadRaids() {
-  app.raidTargets = null;
-  app.raidReports = null;
-  render();
-  const lvl = dmProgress(app.profile).level;
-  const ai = { name: 'Donjon de l’ordinateur', level: lvl, layout: smartLayout({ dm: { level: lvl } }, `ia-${todayKey()}`), ai: true };
-  try {
-    const list = await raids.list(20);
-    app.raidTargets = [ai, ...list.filter((d) => d.uid !== app.uid && d.layout)];
-  } catch (e) { console.warn(e); app.raidTargets = [ai]; }
-  try { app.raidReports = await raids.reportsFor(app.uid, 20); } catch (e) { console.warn(e); app.raidReports = []; }
-  if (app.screen === 'raids') render();
 }
 
 function tickCountdown() {
@@ -677,117 +611,16 @@ const actions = {
     upd({ [`pacts/${el.dataset.id}`]: L.pacts?.[el.dataset.id] ? null : true });
   },
   info(el) { toast(el.dataset.text); },
-  // ---------- Maître du donjon ----------
+  // ---------- Maître du donjon (jeu à part : voir src/dm/) ----------
   dm() {
-    const saved = app.profile.dm?.layout;
-    app.dm = { layout: saved ? { rooms: Object.values(saved.rooms || {}), boss: saved.boss } : defaultLayout(app.profile), sel: 0, elite: false };
-    if (!dmCatalog(app.profile).bosses.includes(app.dm.layout.boss)) app.dm.layout.boss = dmCatalog(app.profile).bosses[0];
-    app.screen = 'dm';
-    render();
-  },
-  dmSlot(el) { app.dm.sel = el.dataset.i === 'boss' ? 'boss' : Number(el.dataset.i); render(); },
-  dmElite(el) { app.dm.elite = !!el.checked; render(); },
-  dmPlace(el) {
-    const rooms = [...app.dm.layout.rooms];
-    rooms[app.dm.sel] = el.dataset.kind === 'trap' ? { kind: 'trap' } : { kind: el.dataset.kind, id: el.dataset.id };
-    app.dm.layout = { ...app.dm.layout, rooms };
-    const slots = dmCatalog(app.profile).slots - 1;
-    if (app.dm.sel < slots - 1) app.dm.sel += 1;
-    render();
-  },
-  dmClear() { const rooms = [...app.dm.layout.rooms]; rooms[app.dm.sel] = null; app.dm.layout = { ...app.dm.layout, rooms }; render(); },
-  dmBoss(el) { app.dm.layout = { ...app.dm.layout, boss: el.dataset.id }; render(); },
-  dmSmart() { app.dm.layout = smartLayout(app.profile, `${app.uid}-${Date.now()}`); toast('✨ Donjon conseillé : tout le budget est utilisé.'); render(); },
-  dmAssault() {
-    const lay = { rooms: app.dm.layout.rooms.filter(Boolean), boss: app.dm.layout.boss };
-    const err = validateLayout(lay, app.profile);
-    if (err) { toast(err); return; }
-    const lvl = dmProgress(app.profile).level;
-    const seed = `dm-${app.uid}-${Date.now()}`;
-    const heroes = heroParty(seed, lvl);
-    const res = simulateRaid(lay, heroes, seed, { levelId: raidLevelId(lvl) });
-    const rw = raidRewards(res);
-    const ups = applyRaidRewards(app.profile, res, rw);
-    app.profile.dm.layout = lay;
-    Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e));
-    raids.publish(app.uid, { name: app.name.slice(0, 16), level: app.profile.dm.level, layout: lay }).catch((e) => console.warn('Publication du donjon impossible', e));
-    const summary = [
-      `⭐ +${rw.xp} XP de maître${ups ? ` — niveau ${app.profile.dm.level} ! (budget et salles en plus${dmCatalog(app.profile).tiers > dmCatalog({ dm: { level: app.profile.dm.level - ups } }).tiers ? ', nouveaux monstres' : ''})` : ''}`,
-      `💎 +${rw.shards} éclats`,
-      ...rw.captives.map((h) => `⛓️ ${h.name} (${CLASSES[h.classId]?.name || ''}) est capturé : envoyez-le en raid !`),
-    ];
-    startReplay({ kind: 'defense', res, players: heroes, title: 'Assaut sur votre donjon', summary });
-  },
-  dmSpeed() { if (app.dmRun) { app.dmRun.speed = app.dmRun.speed > 1 ? 1 : 3; render(); } },
-  dmSkip() {
-    const run = app.dmRun;
-    if (!run) return;
-    clearTimeout(run.timer);
-    run.idx = run.res.frames.length - 1;
-    const g = run.res.final;
-    scene.jumpTo(g.roomIndex);
-    scene.setParty(replayParty(g, run.players));
-    scene.setHud(hudData(g, run.players));
-    run.done = true;
-    render();
-  },
-  dmReplay() { const run = app.dmRun; if (run) startReplay({ ...run }); },
-  dmBack() { leaveReplay(app.dmRun?.kind === 'defense' ? 'dm' : 'raids'); },
-  raids() { app.screen = 'raids'; app.raidPick = []; loadRaids(); },
-  raidPick(el) {
-    const i = Number(el.dataset.i);
-    const pick = new Set(app.raidPick || []);
-    if (pick.has(i)) pick.delete(i); else if (pick.size < 3) pick.add(i); else toast('3 héros au plus par raid.');
-    app.raidPick = [...pick];
-    render();
-  },
-  raidGo(el) {
-    const target = app.raidTargets?.[Number(el.dataset.i)];
-    const caps = dmProgress(app.profile).captives;
-    const chosen = (app.raidPick || []).map((i) => caps[i]).filter(Boolean);
-    if (!target || !chosen.length) return;
-    const seed = `raid-${app.uid}-${Date.now()}`;
-    const heroes = heroesFrom(chosen);
-    const res = simulateRaid(target.layout, heroes, seed, { levelId: raidLevelId(target.level) });
-    // captifs tombés : perdus ; survivants : de retour (et un peu plus forts)
-    const fallen = new Set(res.fallen.map((h) => h.uid));
-    const keep = caps.filter((_, i) => !(app.raidPick || []).includes(i));
-    const back = chosen.filter((_, k) => !fallen.has(`c${k}`)).map((h) => ({ ...h, heroLevel: Math.min(12, (h.heroLevel || 1) + 1) }));
-    const win = !res.dmWin;
-    const shards = win ? 6 + res.total : 1 + Math.floor(res.reached / 2);
-    app.profile.dm = { ...(app.profile.dm || {}), captives: [...keep, ...back] };
-    app.profile.shards = (app.profile.shards || 0) + shards;
-    Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e));
-    if (!target.ai && target.uid) {
-      raids.report({
-        attacker: app.uid, attackerName: app.name.slice(0, 16), defender: target.uid, seed, level: target.level, layout: target.layout,
-        heroes: chosen, dmWin: res.dmWin, depth: res.depth, total: res.total,
-      }).catch((e) => console.warn('Rapport de raid non envoyé', e));
-    }
-    app.raidPick = [];
-    const summary = [
-      win ? `🏆 Raid réussi contre « ${target.name} » !` : `☠️ Raid repoussé à la salle ${res.depth} / ${res.total}.`,
-      `💎 +${shards} éclats`,
-      back.length ? `⛓️ De retour (niveau +1) : ${back.map((h) => h.name).join(', ')}` : '⛓️ Aucun captif n’est revenu.',
-    ];
-    startReplay({ kind: 'raid', res, players: heroes, title: `Raid sur « ${target.name} »`, summary });
-  },
-  reportWatch(el) {
-    const r = app.raidReports?.[Number(el.dataset.i)];
-    if (!r) return;
-    const heroes = heroesFrom(Object.values(r.heroes || {}));
-    const layout = { rooms: Object.values(r.layout?.rooms || {}), boss: r.layout?.boss };
-    const res = simulateRaid(layout, heroes, r.seed, { levelId: raidLevelId(r.level) });
-    startReplay({ kind: 'report', res, players: heroes, title: `Raid de ${r.attackerName || '?'}`, summary: null });
-  },
-  reportClaim(el) {
-    const r = app.raidReports?.[Number(el.dataset.i)];
-    if (!r || !r.dmWin || app.profile.dm?.claimed?.[r.id]) return;
-    app.profile.dm = { ...(app.profile.dm || {}), claimed: { ...(app.profile.dm?.claimed || {}), [r.id]: true } };
-    app.profile.shards = (app.profile.shards || 0) + 3;
-    Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e));
-    toast('💎 +3 éclats pour votre défense victorieuse !');
-    render();
+    scene.setPaused(true);
+    ui.innerHTML = '';
+    app.screen = 'dmmode';
+    openDungeonMaster({
+      profile: app.profile, uid: app.uid, name: app.name, raids, toast,
+      save: () => Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e)),
+      exit: () => { scene.setPaused(false); app.screen = 'menu'; render(); },
+    });
   },
   // ---------- Sanctuaire ----------
   sanctuary() { app.sanctFrom = app.screen === 'menu' ? 'menu' : app.lobby ? 'lobby' : 'menu'; app.screen = 'sanctuary'; render(); },
