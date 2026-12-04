@@ -24,8 +24,10 @@ import { SKINS, skinUnlocked, unlockedSkins, currentSkin, skinWheel } from './da
 import { todayKey, dailyPact, dailySeed } from './data/daily.js';
 import { actionFor } from './scene/anim.js';
 import { chooseVote, pickBoon } from './core/autoplay.js';
+import { installInk } from './ui/ink.js';
 
 const RESULT_AUTO_MS = 9000;
+installInk();
 const ui = document.getElementById('ui');
 const scene = createBattleScene(document.getElementById('scene'), document.getElementById('hud'));
 scene.build(generateDungeon('menu', 1), getLevel(1));
