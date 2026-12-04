@@ -651,3 +651,50 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .sanct-btn { background: linear-gradient(135deg, #12324a, #0a1520); border-color: #5fb8e6; }
 .shard-line button { margin-left: 8px; width: auto; min-height: 0; padding: 2px 10px; }
 @media (orientation: landscape) and (max-height: 500px) { .talent-tree { gap: 6px; } .talent { padding: 3px 6px; } }
+
+/* ---------- Maître du donjon ---------- */
+.dm { max-width: min(1000px, 97vw); }
+.dm-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dm-head h2 { margin: 0; }
+.dm-head .grow { flex: 1; }
+.chip.bad { background: #6a1a12; }
+.dm-track { display: flex; align-items: stretch; gap: 4px; overflow-x: auto; padding: 4px 0 8px; }
+.dm-track .arrow { align-self: center; color: #8a6a3a; font-size: 1.3rem; }
+.dm-slot { flex: 0 0 92px; display: grid; justify-items: center; gap: 1px; padding: 5px 4px; min-height: 0; font-size: 0.72rem; line-height: 1.15; border: 2px solid #4a3420; background: #150c07; position: relative; }
+.dm-slot .n { position: absolute; top: 2px; left: 5px; font-size: 0.65rem; opacity: 0.7; }
+.dm-slot .ico { font-size: 1.4rem; }
+.dm-slot.empty { border-style: dashed; opacity: 0.75; }
+.dm-slot.trap { border-color: #8e6a2a; }
+.dm-slot.elite { border-color: #c0392b; }
+.dm-slot.boss { border-color: #e3b25a; background: linear-gradient(160deg, #3a1a08, #150c07); }
+.dm-slot.on { box-shadow: 0 0 10px #ffd36b; border-color: #ffd36b; }
+.dm-palette { display: grid; gap: 4px; }
+.dm-elite { font-size: 0.8rem; display: flex; gap: 6px; align-items: center; }
+.dm-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; max-height: 30vh; overflow-y: auto; }
+.dm-pick { display: grid; text-align: left; padding: 4px 8px; min-height: 0; font-size: 0.78rem; line-height: 1.2; }
+.dm-pick.on { border-color: #ffd36b; box-shadow: 0 0 8px #ffd36b88; }
+.dm-btn { background: linear-gradient(135deg, #4a1a12, #1a0a06); border-color: #c0392b; }
+.dm-watch-head { display: flex; gap: 8px; align-items: center; }
+.dm-watch-head .grow { flex: 1; }
+.dm-watch-head button { width: auto; min-height: 0; padding: 2px 10px; }
+.dm-watch .dots { display: flex; gap: 4px; }
+.dm-watch .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a2a18; border: 1px solid #8a6a3a; }
+.dm-watch .dot.past { background: #8a6a3a; }
+.dm-watch .dot.now { background: #ffd36b; box-shadow: 0 0 6px #ffd36b; }
+.dm-heroes { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.8rem; margin: 4px 0; }
+.dm-hero { display: flex; gap: 4px; align-items: center; }
+.dm-hero.dead { opacity: 0.5; text-decoration: line-through; }
+.portrait.tiny { width: 26px; height: 26px; }
+.result-bad { color: #ff7a6a; }
+.raid-cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
+.raid-cols h3 { margin: 6px 0 4px; }
+.captives { display: flex; flex-wrap: wrap; gap: 4px; }
+.captive { display: grid; grid-template-columns: auto auto; column-gap: 4px; align-items: center; text-align: left; padding: 3px 8px; min-height: 0; width: auto; font-size: 0.75rem; }
+.captive .small { grid-column: 2; }
+.captive.on { border-color: #ffd36b; box-shadow: 0 0 8px #ffd36b88; }
+.raid-list { display: grid; gap: 4px; max-height: 42vh; overflow-y: auto; }
+.raid-target, .raid-report { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid #4a3420; border-radius: 8px; background: #150c07; font-size: 0.8rem; }
+.raid-target button, .raid-report button { width: auto; min-height: 0; padding: 2px 10px; }
+.raid-report.won { border-color: #3a7a3a; }
+.raid-report.lost { border-color: #7a3a3a; }
+@media (max-width: 700px) { .raid-cols { grid-template-columns: 1fr; } }

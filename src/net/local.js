@@ -50,6 +50,26 @@ export const localLobbies = {
 
 /** Classement local (ce navigateur seulement). */
 const LB_KEY = 'donjon:leaderboard';
+/** Raids asynchrones en local (ce navigateur seulement : pratique pour tester à plusieurs pseudos). */
+const DUNGEONS_KEY = 'donjon:dungeons';
+const RAIDS_KEY = 'donjon:raids';
+export const localRaids = {
+  async publish(uid, dungeon) { const all = read(DUNGEONS_KEY) || {}; all[uid] = { ...dungeon, updatedAt: Date.now() }; write(DUNGEONS_KEY, all); },
+  async list(n = 20) {
+    return Object.entries(read(DUNGEONS_KEY) || {}).map(([uid, d]) => ({ uid, ...d })).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, n);
+  },
+  async report(raid) {
+    const all = read(RAIDS_KEY) || [];
+    const id = `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    all.push({ id, ...raid, at: Date.now() });
+    write(RAIDS_KEY, all.slice(-200));
+    return id;
+  },
+  async reportsFor(uid, n = 20) {
+    return (read(RAIDS_KEY) || []).filter((r) => r.defender === uid).sort((a, b) => b.at - a.at).slice(0, n);
+  },
+};
+
 export const localLeaderboard = {
   async submitDaily(day, uid, entry) {
     const key = `${LB_KEY}:${day}`;

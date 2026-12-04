@@ -559,3 +559,29 @@ test('Sanctuaire : éclats à chaque run (même perdue), talents en chaîne, gri
   for (let i = 0; i < 400; i++) learned.add(rollLoot(new Rng(`g${i}`), 6, 2, true, [locked[0], locked[1]]));
   assert.ok([...learned].some((id) => id === locked[0] || id === locked[1]), 'un sort appris peut tomber');
 });
+
+test('Maître du donjon : budget, assaut déterministe (rejouable), récompenses et captifs', async () => {
+  const DM = await import('../src/core/dungeonmaster.js');
+  const profile = { dm: { level: 3 } };
+  const cat = DM.dmCatalog(profile);
+  const lay = DM.smartLayout(profile, 'test');
+  assert.equal(DM.validateLayout(lay, profile), null, 'le donjon conseillé est valide');
+  assert.ok(DM.layoutCost(lay) <= cat.budget);
+  assert.ok(DM.validateLayout({ rooms: Array(cat.slots).fill({ kind: 'elite', id: cat.monsters[0] }), boss: lay.boss }, profile), 'trop de salles refusé');
+  const heroes = DM.heroParty('seed-1', 3);
+  const a = DM.simulateRaid(lay, heroes, 'seed-1', { levelId: DM.raidLevelId(3) });
+  const b = DM.simulateRaid(lay, heroes, 'seed-1', { levelId: DM.raidLevelId(3), keepFrames: false });
+  assert.deepEqual([a.depth, a.dmWin, a.reached], [b.depth, b.dmWin, b.reached], 'même graine, même assaut (replay des raids)');
+  assert.ok(a.frames.length > 3 && a.total === lay.rooms.length + 1);
+  // sur plusieurs assauts, le maître gagne parfois et perd parfois
+  let wins = 0;
+  for (let i = 0; i < 20; i++) wins += DM.simulateRaid(lay, DM.heroParty(`s${i}`, 3), `s${i}`, { levelId: DM.raidLevelId(3), keepFrames: false }).dmWin ? 1 : 0;
+  assert.ok(wins > 0 && wins < 20, `maître : ${wins}/20 victoires`);
+  // récompenses : XP, niveau, éclats, captifs
+  const p = { shards: 0, dm: { level: 1, xp: 0 } };
+  const res = { dmWin: true, total: 5, reached: 1, depth: 2, fallen: [{ name: 'X', classId: 'guerrier', heroLevel: 1 }] };
+  const rw = DM.raidRewards(res);
+  DM.applyRaidRewards(p, res, rw);
+  assert.equal(p.dm.captives.length, 1);
+  assert.ok(p.shards > 0 && (p.dm.xp > 0 || p.dm.level > 1));
+});

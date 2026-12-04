@@ -6,7 +6,7 @@ import {
   signInWithRedirect, linkWithRedirect, getRedirectResult, signOut,
 } from 'firebase/auth';
 import { getDatabase, ref, onValue, update, get, set, onDisconnect, serverTimestamp } from 'firebase/database';
-import { getFirestore, doc, getDoc, setDoc, collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, addDoc, collection, query, orderBy, limit, getDocs, where } from 'firebase/firestore';
 
 const env = import.meta.env;
 export const firebaseConfig = {
@@ -101,6 +101,33 @@ export const firebaseLeaderboard = {
     ensure();
     const snap = await getDocs(query(collection(fs, 'leaderboard'), orderBy('depth', 'desc'), limit(n)));
     return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  },
+};
+
+/**
+ * Raids asynchrones : chaque maître publie son donjon (dungeons/{uid}) ; un attaquant y envoie ses héros
+ * capturés, simule l'assaut chez lui (déterministe) et dépose le rapport (raids/{id}) pour le défenseur.
+ */
+export const firebaseRaids = {
+  async publish(uid, dungeon) {
+    ensure();
+    await setDoc(doc(fs, 'dungeons', uid), { ...dungeon, updatedAt: Date.now() });
+  },
+  async list(n = 20) {
+    ensure();
+    const snap = await getDocs(query(collection(fs, 'dungeons'), orderBy('updatedAt', 'desc'), limit(n)));
+    return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  },
+  async report(raid) {
+    ensure();
+    const ref = await addDoc(collection(fs, 'raids'), { ...raid, at: Date.now() });
+    return ref.id;
+  },
+  async reportsFor(uid, n = 20) {
+    ensure();
+    // pas d'index composite : on filtre sur le défenseur et on trie ici
+    const snap = await getDocs(query(collection(fs, 'raids'), where('defender', '==', uid), limit(60)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => y.at - x.at).slice(0, n);
   },
 };
 
