@@ -17,6 +17,7 @@ import { esc } from './ui/dom.js';
 import { toast } from './ui/dom.js';
 import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel } from './ui/views.js';
 import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
+import { SKINS, skinUnlocked, unlockedSkins, currentSkin } from './data/skins.js';
 import { actionFor } from './scene/anim.js';
 import { chooseVote, pickBoon } from './core/autoplay.js';
 
@@ -325,7 +326,7 @@ function syncScene() {
     }
     scene.goToRoom(g.roomIndex);
     if (g.phase === 'levelup' && app.levelFx !== g.plevel) { app.levelFx = g.plevel; scene.cheer(); }
-    scene.setParty(Object.entries(g.party).map(([uid, m]) => ({ uid, classId: L.players?.[uid]?.classId, alive: m.alive, pet: m.pet || null })));
+    scene.setParty(Object.entries(g.party).map(([uid, m]) => ({ uid, classId: L.players?.[uid]?.classId, skin: L.players?.[uid]?.skin || null, alive: m.alive, pet: m.pet || null })));
     // Souffle du dragonnet à l'entrée d'une salle de combat (une seule fois par salle)
     const petKey = `${L.seed}|${g.roomIndex}`;
     if (g.phase === 'vote' && g.round === 0 && g.introPets?.length && app.petIntro !== petKey) {
@@ -348,7 +349,7 @@ function syncScene() {
     }
     // Dans le salon, on voit déjà son groupe se former
     const players = Object.entries(L?.players || {}).filter(([, p]) => p.classId && p.online !== false);
-    scene.setParty(players.map(([uid, p]) => ({ uid, classId: p.classId, alive: true, pet: p.companion || null })));
+    scene.setParty(players.map(([uid, p]) => ({ uid, classId: p.classId, skin: p.skin || null, alive: true, pet: p.companion || null })));
   }
 }
 
@@ -409,7 +410,7 @@ async function enterLobby(api, code, create, levelId = null) {
   render();
   // une seule classe jouable : on la donne d'office (avec sa roue et son niveau)
   const only = ACTIVE_CLASSES.length === 1 ? ACTIVE_CLASSES[0] : null;
-  const hero = only ? { classId: only, heroLevel: heroLevel(app.profile.heroXp?.[only] || 0), wheel: currentWheel(app, only) } : { classId: null };
+  const hero = only ? { classId: only, heroLevel: heroLevel(app.profile.heroXp?.[only] || 0), wheel: currentWheel(app, only), skin: currentSkin(app.profile, only) } : { classId: null };
   const player = { name: app.name, joinedAt: Date.now(), online: true, ready: false, equipped: [], ...hero };
   if (create) {
     await api.create(code, {
@@ -501,6 +502,7 @@ async function maybeSaveRun() {
     app.heroGain = { runKey, classId, gain: g.xp, before: heroLevel(before), after: heroLevel(heroXp[classId]), xp: heroXp[classId] };
     Promise.resolve(upd({ [`players/${app.uid}/heroLevel`]: app.heroGain.after })).catch(() => {});
   }
+  const skinsBefore = unlockedSkins(app.profile);
   const inv = { ...(app.profile.inventory || {}) };
   for (const id of keptLoot(g)) inv[id] = (inv[id] || 0) + 1;
   app.profile.inventory = inv;
@@ -517,6 +519,10 @@ async function maybeSaveRun() {
   } else if (g.outcome === 'victory') {
     app.profile.wins = (app.profile.wins || 0) + 1;
     app.profile.unlockedLevel = Math.min(LEVELS.length, Math.max(app.profile.unlockedLevel || 1, g.levelId + 1));
+  }
+  // Nouvelles tenues gagnées par ce run (les défaites comptent aussi)
+  for (const id of unlockedSkins(app.profile).filter((s) => !skinsBefore.includes(s))) {
+    toast(`${SKINS[id].icon} Nouvelle tenue débloquée : ${SKINS[id].name} ! (à choisir dans l'éditeur de roue)`);
   }
   try { await profiles.save(app.uid, app.profile); } catch (e) { console.error(e); toast('Sauvegarde impossible : ' + e.message); }
 }
@@ -631,6 +637,20 @@ const actions = {
   prevStep() { goStep(app.lobbyStep === 'gear' ? 'wheel' : 'class'); },
   // ---------- Éditeur de roue ----------
   slot(el) { app.wheelSlot = Number(el.dataset.i); render(); },
+  skin(el) {
+    const id = el.dataset.id;
+    const s = SKINS[id];
+    if (!s) return;
+    if (!skinUnlocked(app.profile, id)) {
+      const [n, max] = s.progress ? s.progress(app.profile) : [0, 1];
+      toast(`🔒 ${s.name} : ${s.how} (${Math.min(n, max)}/${max}).`);
+      return;
+    }
+    app.profile.skins = { ...(app.profile.skins || {}), mage: id };
+    upd({ [`players/${app.uid}/skin`]: id });
+    Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e));
+    render();
+  },
   tile(el) {
     const me = app.lobby.players[app.uid];
     const wheel = currentWheel(app, me.classId);

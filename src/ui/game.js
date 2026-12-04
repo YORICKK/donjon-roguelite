@@ -2,6 +2,7 @@
 import { CLASSES, STAT_LABELS } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
 import { TILES, ULT_WHEELS, sanitizeWheel, tileColor } from '../data/wheel.js';
+import { skinWheel } from '../data/skins.js';
 import { wheelSvg } from './wheel.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { ENEMIES, ROOM_TYPE_LABELS, INTENTS } from '../data/events.js';
@@ -318,7 +319,8 @@ function spinsBlock(g, players, r, myUid, animating = false) {
       const t = TILES[w[i]];
       return `<span class="got" data-got style="--tc:${tileColor(w[i])}">${t.icon} ${esc(t.name)}</span>`;
     }).join('');
-    const main = `<div class="spin">${wheelSvg(wheel, { size, uid: sp.uid, label: esc(players[sp.uid]?.name || '') })}<div class="gots">${chips(wheel, sp.picks)}</div></div>`;
+    const skin = players[sp.uid]?.classId === 'mage' ? skinWheel(players[sp.uid]?.skin) : null;
+    const main = `<div class="spin">${wheelSvg(wheel, { size, uid: sp.uid, skin, label: esc(players[sp.uid]?.name || '') })}<div class="gots">${chips(wheel, sp.picks)}</div></div>`;
     // roue d'ulti : apparaît quand la roue principale tombe sur la tuile d'ulti
     const ults = sp.ults.map((u, k) => {
       const def = ULT_WHEELS[u.wheel];

@@ -448,12 +448,12 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .wheel .seg.win path { stroke: #fff6c8; stroke-width: 3.5; animation: segWin 0.5s ease-in-out 4 alternate; }
 @keyframes segWin { from { filter: brightness(1); } to { filter: brightness(1.7) drop-shadow(0 0 6px #fff3b0); } }
 /* ampoules : clignotent en alternance, s'emballent pendant le lancer */
-.wheel .bulb { fill: #fff3c4; }
+.wheel .bulb { fill: var(--bulb, #fff3c4); }
 .wheel .bulb.even { animation: bulb 1.2s steps(1) infinite; }
 .wheel .bulb.odd { animation: bulb 1.2s steps(1) infinite 0.6s; }
 .wheel.spinning .bulb.even, .wheel.spinning .bulb.odd { animation-duration: 0.24s; }
 .wheel.spinning .bulb.odd { animation-delay: 0.12s; }
-@keyframes bulb { 0% { fill: #fff8d8; filter: drop-shadow(0 0 4px #ffd36b); } 50% { fill: #6b4a17; filter: none; } }
+@keyframes bulb { 0% { fill: var(--bulb, #fff8d8); filter: drop-shadow(0 0 4px var(--bulb, #ffd36b)); } 50% { fill: #3a2a17; filter: none; } }
 /* aiguille qui claque contre les picots */
 .wheel .pointer { transform-box: fill-box; transform-origin: 50% 0; }
 .wheel.spinning .pointer { animation: tick 0.11s ease-in-out infinite alternate; }
@@ -595,4 +595,19 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
   .menu-cols h1 { font-size: 2rem; margin: 4px 0; }
   .menu-cols .menu-actions button { min-height: 38px; padding: 6px 12px; }
   .screen:has(.menu-cols) { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
+}
+
+/* ---------- Skins du mage ---------- */
+.wheel .band { pointer-events: none; opacity: 0.95; }
+.skins { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; }
+.skin-card { flex: 0 0 64px; display: grid; gap: 3px; justify-items: center; padding: 5px 3px; border-radius: 10px; border: 2px solid #3a2a18; background: linear-gradient(160deg, var(--robe), #120a06 85%); color: #f5ead6; text-align: center; font-size: 0.62rem; line-height: 1.1; }
+.skin-card .sw { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--accent); background: radial-gradient(circle at 35% 30%, var(--accent), var(--robe) 70%); display: grid; place-items: center; font-size: 1.1rem; }
+.skin-card.on { border-color: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.skin-card.locked { filter: grayscale(0.85) brightness(0.6); }
+.skin-card .bar { width: 90%; height: 4px; background: #0008; border-radius: 3px; overflow: hidden; }
+.skin-card .bar i { display: block; height: 100%; background: var(--accent); }
+.wheel-side { min-width: 0; } .skins { max-width: 100%; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .wheel-editor .wheel { --size: min(270px, calc(100dvh - 110px)) !important; }
+  .wheel-editor .wheel-side { min-width: 230px; }
 }

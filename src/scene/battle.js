@@ -4,12 +4,13 @@
 // (build, goToRoom, setParty, setRoomState, playResult, cheer…) pour que main.js reste simple.
 import * as THREE from 'three';
 import { ENEMIES } from '../data/events.js';
-import { loadKit, tintKit, cloneModel, applyShinyLook, seeded } from './kit.js';
+import { loadKit, tintKit, cloneModel, applyShinyLook, applySkinColors, seeded } from './kit.js';
 import { Animator } from './anim.js';
 import { Fx } from './fx.js';
 import { getTheme } from '../data/themes.js';
 import { ITEMS } from '../data/items.js';
 import { CLASSES } from '../data/classes.js';
+import { SKINS, DEFAULT_SKIN } from '../data/skins.js';
 import { spellLook } from '../data/spells.js';
 
 // Emplacements (x, z) : le premier est au premier plan, au plus près du centre.
@@ -183,7 +184,7 @@ export function createBattleScene(canvas, hudRoot) {
   let partyKey = '';
   function setParty(members, force = false) {
     lastMembers = members;
-    const k = JSON.stringify(members.map((m) => [m.uid, m.classId, m.pet || null]));
+    const k = JSON.stringify(members.map((m) => [m.uid, m.classId, m.skin || null, m.pet || null]));
     if (k === partyKey && !force) {
       for (const m of members) {
         const h = heroes.find((x) => x.uid === m.uid);
@@ -199,10 +200,13 @@ export function createBattleScene(canvas, hudRoot) {
     if (!kit) return;
     members.forEach((m, i) => {
       const cls = CLASSES[m.classId];
-      const model = kit.pieces[cls?.model || `hero_${m.classId}`];
+      const skin = m.skin && m.skin !== DEFAULT_SKIN ? SKINS[m.skin] : null;
+      const skinModel = skin && kit.pieces[`hero_${m.classId}_${m.skin}`];
+      const model = skinModel || kit.pieces[cls?.model || `hero_${m.classId}`];
       const obj = model ? cloneModel(model) : new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1, 4, 8), mat(cls?.color || 0x2e86de));
       if (!model) obj.position.y = 0.85;
-      if (model && cls?.look) applyShinyLook(obj, cls.look, `hero_${m.classId}`);
+      if (model && !skinModel && skin) applySkinColors(obj, skin.robe, skin.accent, `hero_${m.classId}~${m.skin}`);
+      else if (model && !skin && cls?.look) applyShinyLook(obj, cls.look, `hero_${m.classId}`);
       shadows(obj);
       const [x, z] = ALLY_SPOTS[i % ALLY_SPOTS.length];
       obj.position.x = x; obj.position.z = z;

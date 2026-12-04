@@ -213,6 +213,46 @@ export function applyShinyLook(obj, look, key) {
 }
 
 /** Copie un modèle ; les personnages (squelette) sont copiés avec leurs os. */
+/**
+ * Tenue d'un héros sans modèle dédié : repeint les couleurs de sommet du modèle de base.
+ * Les teintes froides (robe, chapeau : bleu/violet) prennent la couleur de robe, les teintes chaudes saturées
+ * (galons dorés, étoiles) prennent la couleur d'accent ; la peau, la barbe et le bois du bâton ne bougent pas.
+ */
+export function applySkinColors(obj, robeHex, accentHex, key) {
+  const robe = {}, accent = {};
+  new THREE.Color(robeHex).getHSL(robe);
+  new THREE.Color(accentHex).getHSL(accent);
+  obj.traverse((o) => {
+    if (!o.isMesh || o.material !== bakedMaterial) return;
+    const cacheKey = `skin|${key}|${o.name}`;
+    if (!shinyCache.has(cacheKey)) {
+      const g = o.geometry.clone();
+      const col = g.attributes.color;
+      const c = new THREE.Color();
+      const hsl = {};
+      for (let i = 0; col && i < col.count; i++) {
+        c.setRGB(col.getX(i), col.getY(i), col.getZ(i));
+        c.getHSL(hsl);
+        if (hsl.s < 0.18 || hsl.l < 0.06) continue; // gris, blanc, noir : inchangés
+        const cold = hsl.h > 0.5 && hsl.h < 0.85;
+        const gold = hsl.h > 0.09 && hsl.h < 0.18 && hsl.s > 0.45;
+        if (!cold && !gold) continue;
+        const t = cold ? robe : accent;
+        // garde le relief (ombres peintes) : la luminosité suit l'écart à la luminosité moyenne de la robe d'origine
+        const l = Math.max(0.03, Math.min(0.95, t.l + (hsl.l - (cold ? 0.3 : 0.55)) * 0.8));
+        c.setHSL(t.h, Math.max(t.s, 0.08), l);
+        col.setXYZ(i, c.r, c.g, c.b);
+      }
+      if (col) col.needsUpdate = true;
+      g.userData.kit = true;
+      shinyCache.set(cacheKey, { g, m: bakedMaterial });
+    }
+    const { g, m } = shinyCache.get(cacheKey);
+    o.geometry = g;
+    o.material = m;
+  });
+}
+
 export function cloneModel(piece) {
   return piece.userData.skinned ? skeletonClone(piece) : piece.clone(true);
 }

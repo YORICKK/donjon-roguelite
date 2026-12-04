@@ -487,3 +487,19 @@ test('Mage : écoles de sorts (brûlure, froid, gel, Fracas, Combustion, Résona
   assert.ok(after.enemy.burn >= 0);
   assert.ok(after.lastResult.lines.some((l) => l.includes('brûle')));
 });
+
+test('tenues du mage : déblocage par exploits, tenue de départ par défaut, palette de roue', async () => {
+  const { SKINS, unlockedSkins, currentSkin, skinWheel, DEFAULT_SKIN } = await import('../src/data/skins.js');
+  assert.deepEqual(unlockedSkins({}), [DEFAULT_SKIN], 'au départ, seule la tenue de l’Académie');
+  assert.ok(unlockedSkins({ runs: 5 }).includes('braise'), '5 runs, même perdues : Pyromancien');
+  assert.ok(unlockedSkins({ wins: 1 }).includes('givre'));
+  assert.equal(unlockedSkins({ runs: 30, wins: 6, bestDepth: 5, heroXp: { mage: 1e6 } }).length, Object.keys(SKINS).length);
+  assert.equal(currentSkin({ skins: { mage: 'dore' } }), DEFAULT_SKIN, 'une tenue verrouillée n’est pas portée');
+  assert.equal(currentSkin({ wins: 6, skins: { mage: 'dore' } }), 'dore');
+  for (const id of Object.keys(SKINS)) {
+    const w = skinWheel(id);
+    assert.equal(w.seg.length, 2);
+    assert.equal(w.rim.length, 4);
+  }
+  assert.deepEqual(skinWheel('inconnu'), SKINS[DEFAULT_SKIN].wheel);
+});

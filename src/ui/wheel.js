@@ -17,12 +17,27 @@ function shade(hex, f) {
   return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
 }
 
+const DEFAULT_SKIN = {
+  seg: null, rim: ['#fff1b8', '#e3b25a', '#8a5a16', '#f6d27a'], line: '#f6d27a', bulb: null, back: '#1b0f08',
+  hub: ['#fff6d0', '#e3b25a', '#7a4b10'],
+};
+
+/** Contour d'un anneau entre les rayons r0 et r1, de l'angle a0 à a1. */
+function bandPath(a0, a1, r0, r1) {
+  const [x0, y0] = polar(a0, r1), [x1, y1] = polar(a1, r1), [x2, y2] = polar(a1, r0), [x3, y3] = polar(a0, r0);
+  const f = (n) => n.toFixed(2);
+  return `M${f(x0)} ${f(y0)} A${r1} ${r1} 0 0 1 ${f(x1)} ${f(y1)} L${f(x2)} ${f(y2)} A${r0} ${r0} 0 0 0 ${f(x3)} ${f(y3)} Z`;
+}
+
 /**
- * SVG d'une roue. opts : { size, uid, selected (index de case en surbrillance), editable (cases cliquables) }.
+ * SVG d'une roue. opts : { size, uid, selected (index de case en surbrillance), editable (cases cliquables),
+ * skin (palette du skin du mage : cases aux couleurs du skin, l'école reste visible en bande sur le bord) }.
  * La case i est centrée sur l'angle i × (360° / nombre de cases) (0° = en haut, sous l'aiguille).
  */
 export function wheelSvg(wheel, opts = {}) {
-  const { size = 220, uid = '', selected = -1, editable = false, label = '' } = opts;
+  const { size = 220, uid = '', selected = -1, editable = false, label = '', skin = null } = opts;
+  const P = { ...DEFAULT_SKIN, ...(skin || {}) };
+  if (skin) P.hub = [P.rim[0], P.rim[1], P.rim[2]];
   const id = `w${Math.random().toString(36).slice(2, 8)}`;
   const SEG = 360 / wheel.length;
   const many = wheel.length > 8;
@@ -32,7 +47,10 @@ export function wheelSvg(wheel, opts = {}) {
     const a1 = a0 + SEG;
     const [x0, y0] = polar(a0, R);
     const [x1, y1] = polar(a1, R);
-    const col = tileColor(tid);
+    const school = tileColor(tid);
+    const miss = t.kind === 'miss';
+    const col = P.seg ? (miss ? '#202024' : P.seg[i % 2]) : school;
+    const band = P.seg && !miss ? `<path class="band" d="${bandPath(a0 + 1.2, a1 - 1.2, R * 0.84, R - 1.5)}" fill="${school}" />` : '';
     const [ix, iy] = polar(i * SEG, R * (many ? 0.74 : 0.66));
     const [nx, ny] = polar(i * SEG, R * (many ? 0.42 : 0.36));
     const max = many ? 10 : 11;
@@ -42,6 +60,7 @@ export function wheelSvg(wheel, opts = {}) {
       <defs><radialGradient id="${id}g${i}" cx="0" cy="0" r="${R}" gradientUnits="userSpaceOnUse">
         <stop offset="0.15" stop-color="${shade(col, 0.55)}" /><stop offset="0.75" stop-color="${col}" /><stop offset="1" stop-color="${shade(col, 1.35)}" />
       </radialGradient></defs>
+      ${band}
       <text x="${ix.toFixed(1)}" y="${iy.toFixed(1)}" class="seg-ico" transform="rotate(${i * SEG} ${ix.toFixed(1)} ${iy.toFixed(1)})">${t.icon}</text>
       <text x="${nx.toFixed(1)}" y="${ny.toFixed(1)}" class="seg-name" transform="rotate(${i * SEG > 180 ? i * SEG + 90 : i * SEG - 90} ${nx.toFixed(1)} ${ny.toFixed(1)})">${esc(short)}</text>
     </g>`;
@@ -54,22 +73,22 @@ export function wheelSvg(wheel, opts = {}) {
     const [x, y] = polar((i * 360) / BULBS, R + 11);
     return `<circle class="bulb ${i % 2 ? 'odd' : 'even'}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="3.6" />`;
   }).join('');
-  return `<div class="wheel${many ? ' many' : ''}" style="--size:${size}px" data-wheel="${esc(uid)}" data-n="${wheel.length}">
+  return `<div class="wheel${many ? ' many' : ''}${skin ? ' skinned' : ''}" style="--size:${size}px;${P.bulb ? `--bulb:${P.bulb};` : ''}" data-wheel="${esc(uid)}" data-n="${wheel.length}">
     <svg viewBox="-125 -125 250 250" aria-label="Roue de combat">
       <defs>
         <linearGradient id="${id}rim" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#fff1b8" /><stop offset="0.35" stop-color="#e3b25a" /><stop offset="0.65" stop-color="#8a5a16" /><stop offset="1" stop-color="#f6d27a" />
+          <stop offset="0" stop-color="${P.rim[0]}" /><stop offset="0.35" stop-color="${P.rim[1]}" /><stop offset="0.65" stop-color="${P.rim[2]}" /><stop offset="1" stop-color="${P.rim[3]}" />
         </linearGradient>
-        <radialGradient id="${id}hub"><stop offset="0" stop-color="#fff6d0" /><stop offset="0.5" stop-color="#e3b25a" /><stop offset="1" stop-color="#7a4b10" /></radialGradient>
+        <radialGradient id="${id}hub"><stop offset="0" stop-color="${P.hub[0]}" /><stop offset="0.5" stop-color="${P.hub[1]}" /><stop offset="1" stop-color="${P.hub[2]}" /></radialGradient>
       </defs>
-      <circle r="${R + 19}" fill="#1b0f08" />
+      <circle r="${R + 19}" fill="${P.back}" />
       <circle r="${R + 16}" fill="url(#${id}rim)" />
       <circle r="${R + 6}" fill="#2a1609" />
       <g class="bulbs">${bulbs}</g>
       <g class="rot" data-rot>
         ${segs}
         <g class="sep">${lines}</g>
-        <circle r="${R}" fill="none" stroke="#f6d27a" stroke-width="2" />
+        <circle r="${R}" fill="none" stroke="${P.line}" stroke-width="2" />
       </g>
       <circle r="17" fill="url(#${id}hub)" stroke="#5a3a10" stroke-width="2" />
       <circle r="6" fill="#fff6d0" opacity="0.8" />

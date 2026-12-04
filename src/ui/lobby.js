@@ -3,11 +3,25 @@ import { CLASSES, ACTIVE_CLASSES, playableClasses } from '../data/classes.js';
 import { ITEMS, RARITY, MAX_EQUIPPED, isGear } from '../data/items.js';
 import { TILES, WHEEL_SIZE, TILE_GROUPS, ownedTiles, tileColor, tileGroup, tileValue } from '../data/wheel.js';
 import { wheelSvg } from './wheel.js';
+import { SKINS, skinUnlocked, currentSkin, skinWheel } from '../data/skins.js';
 import { LEVELS, getLevel, isEndless, ENDLESS_START } from '../data/levels.js';
 import { computeCharacter } from '../core/engine.js';
 import { online } from '../net/index.js';
 import { esc } from './dom.js';
 import { portrait, statLine, itemChip, heroBar, currentWheel } from './common.js';
+
+/** Tenues du mage : débloquées (cliquables) ou verrouillées (condition et progression). */
+function skinRow(app) {
+  const cur = currentSkin(app.profile);
+  const cards = Object.entries(SKINS).map(([id, s]) => {
+    const ok = skinUnlocked(app.profile, id);
+    const [n, max] = s.progress ? s.progress(app.profile || {}) : [1, 1];
+    const pct = Math.round(Math.min(1, n / max) * 100);
+    return `<button class="skin-card${id === cur ? ' on' : ''}${ok ? '' : ' locked'}" style="--robe:${s.robe};--accent:${s.accent}" data-action="skin" data-id="${id}" title="${esc(s.name)} — ${esc(ok ? 'Débloqué' : s.how)}">
+      <span class="sw">${ok ? s.icon : '🔒'}</span><span class="nm">${esc(s.name)}</span>${ok ? '' : `<span class="bar"><i style="width:${pct}%"></i></span>`}</button>`;
+  }).join('');
+  return `<div class="skins" aria-label="Tenue du mage">${cards}</div>`;
+}
 
 // ---------- Salon ----------
 export function renderLobby(app, L) {
@@ -137,9 +151,10 @@ function wheelEditor(app, me) {
   };
   return `
     <div class="wheel-editor">
-      <div class="wheel-stage">${wheelSvg(wheel, { size: 340, selected: slot, editable: !locked, uid: 'editor' })}</div>
+      <div class="wheel-stage">${wheelSvg(wheel, { size: 340, selected: slot, editable: !locked, uid: 'editor', skin: me.classId === 'mage' ? skinWheel(currentSkin(app.profile)) : null })}</div>
       <div class="wheel-side">
         <h3>Votre roue <span class="chip">${CLASSES[me.classId].name}</span></h3>
+        ${me.classId === 'mage' ? skinRow(app) : ''}
         <p class="muted small">${WHEEL_SIZE} cases, 2 lancers par attaque. <b>1.</b> Touchez une case de la roue. <b>2.</b> Touchez une tuile : elle prend sa place.</p>
         <div class="slot-now" style="--tc:${tileColor(wheel[slot])}"><span class="ico">${cur.icon}</span><span><b>Case ${slot + 1} : ${esc(cur.name)}</b><br><span class="muted small">${esc(cur.text)}</span></span></div>
         <div class="seg-tabs">

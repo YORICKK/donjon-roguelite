@@ -34,6 +34,8 @@ export function mergeProfiles(a, b) {
     inventory,
     heroXp,
     wheels: { ...(b.wheels || {}), ...(a.wheels || {}) },
+    skins: { ...(b.skins || {}), ...(a.skins || {}) },
+    bestDepth: Math.max(a.bestDepth || 0, b.bestDepth || 0),
     unlockedLevel: Math.max(a.unlockedLevel || 1, b.unlockedLevel || 1),
     runs: (a.runs || 0) + (b.runs || 0),
     wins: (a.wins || 0) + (b.wins || 0),
