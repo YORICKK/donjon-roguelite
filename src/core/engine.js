@@ -12,6 +12,9 @@ import { ENEMIES, EVENTS, COMBAT_ACTIONS } from '../data/events.js';
 import { heroBonus } from '../data/heroes.js';
 import { TILES, SPINS_PER_ATTACK, MAX_SPINS, ULT_WHEELS, sanitizeWheel, tileValue } from '../data/wheel.js';
 import { NODE_TYPES, ELITE, PACK, DIFFICULTY, CONSUMABLES, ITEM_PRICES, XP_LEVELS, BOONS } from '../data/run.js';
+import { RELICS, relicSum, hasRelic, PACTS, pactSum } from '../data/relics.js';
+import { TALENTS, talentSum, grimoireLocked } from '../data/meta.js';
+import { nextUpgrade } from '../data/mage.js';
 
 export const VOTE_SECONDS = 30;
 export const PICK_SECONDS = 25;
@@ -47,8 +50,54 @@ export function computeCharacter(classId, equipped = [], boons = [], companion =
 
 const charOf = (game, players, uid) => {
   const p = players[uid];
-  return computeCharacter(p.classId, p.equipped || [], Object.values(game.party[uid]?.boons || {}), game.party[uid]?.pet || null, p.heroLevel || 1);
+  const m = game.party[uid];
+  const c = computeCharacter(p.classId, p.equipped || [], Object.values(m?.boons || {}), m?.pet || null, p.heroLevel || 1);
+  c.luck += relicSum(game, 'luck') + (m?.luck || 0);
+  c.dmg += m?.dmg || 0;
+  return c;
 };
+
+// ---------- Reliques, tuiles améliorées et maudites (pendant le run) ----------
+/** Le groupe gagne une relique (au hasard parmi celles qu'il n'a pas, ou celle demandée). */
+function gainRelic(game, rng, lines, want = null) {
+  const owned = new Set(game.relics || []);
+  const pool = Object.keys(RELICS).filter((id) => !owned.has(id));
+  const id = want && !owned.has(want) && RELICS[want] ? want : pool.length ? rng.pick(pool) : null;
+  if (!id) return null;
+  game.relics = [...(game.relics || []), id];
+  const r = RELICS[id];
+  lines?.push(`🏺 Relique : ${r.icon} ${r.name} — ${r.desc}`);
+  if (r.maxHp) for (const m of Object.values(game.party)) if (m.alive) { m.maxHp += r.maxHp; m.hp += r.maxHp; }
+  if (r.reveal) game.revealed = true;
+  return id;
+}
+
+/** Améliore n fois la meilleure tuile améliorable d'une roue (Forge, méditation, talents). Retourne les noms. */
+function upgradeWheel(wheel, n) {
+  const done = [];
+  for (let k = 0; k < n; k++) {
+    let best = -1, bestV = -1;
+    wheel.forEach((id, i) => {
+      const up = nextUpgrade(id);
+      if (!up || !TILES[up] || !TILES[id]?.school) return;
+      const v = tileValue(id) + (TILES[id].rarity === 'commun' ? 0 : 3);
+      if (v > bestV) { bestV = v; best = i; }
+    });
+    if (best < 0) break;
+    wheel[best] = nextUpgrade(wheel[best]);
+    done.push(TILES[wheel[best]].name);
+  }
+  return done;
+}
+
+/** Glisse une tuile maudite dans la roue (à la place d'un « Raté », sinon d'une tuile au hasard hors ulti). */
+function curseWheel(wheel, rng) {
+  const misses = wheel.map((id, i) => (id === 't_rate' ? i : -1)).filter((i) => i >= 0);
+  const others = wheel.map((id, i) => (!id.startsWith('ult_') && id !== 't_maudit' ? i : -1)).filter((i) => i >= 0);
+  const pool = misses.length ? misses : others;
+  if (!pool.length) return;
+  wheel[rng.pick(pool)] = 't_maudit';
+}
 
 // ---------- Salles ----------
 function makeRoom(rng, type, level, used = null) {
@@ -144,23 +193,55 @@ export function nextNodes(game) {
 }
 
 // ---------- Démarrage d'un run ----------
-export function createGame(seed, levelId, players) {
+export function createGame(seed, levelId, players, opts = {}) {
   const party = {};
+  const pacts = Object.values(opts.pacts || {}).filter((id) => PACTS[id]);
+  const pg = { pacts };
+  const meta = new Rng(`${seed}|meta`);
+  let goldStart = 0, potions = 0, startRelic = 0, goldMult = 0;
+  const startIds = new Set();
+  const grimoire = new Set();
   for (const [uid, p] of Object.entries(players)) {
     if (!p.classId) continue;
     const pet = ITEMS[p.companion]?.companion ? p.companion : null;
     const c = computeCharacter(p.classId, p.equipped || [], [], pet, p.heroLevel || 1);
-    party[uid] = { hp: c.maxHp, maxHp: c.maxHp, alive: true, skillUsed: false, poison: 0, boons: [], pet, wheel: sanitizeWheel(p.wheel, null, p.classId) };
+    const talents = Object.keys(p.talents || {}).filter((id) => TALENTS[id] && p.talents[id]);
+    const maxHp = Math.max(1, Math.round(c.maxHp * (1 + pactSum(pg, 'heroHp')))) + talentSum(talents, 'maxHp');
+    const wheel = sanitizeWheel(p.wheel, null, p.classId);
+    upgradeWheel(wheel, talentSum(talents, 'upgrades'));
+    for (let k = 0; k < pactSum(pg, 'curses'); k++) curseWheel(wheel, meta);
+    party[uid] = {
+      hp: maxHp, maxHp, alive: true, skillUsed: false, poison: 0, boons: [], pet, wheel,
+      luck: talentSum(talents, 'luck'), dmg: talentSum(talents, 'dmg'), healAfter: talentSum(talents, 'healAfter'),
+    };
+    // effets de groupe : le meilleur des joueurs (pas de cumul en coop)
+    goldStart = Math.max(goldStart, talentSum(talents, 'goldStart'));
+    potions = Math.max(potions, talentSum(talents, 'potions'));
+    startRelic = Math.max(startRelic, talentSum(talents, 'startRelic'));
+    goldMult = Math.max(goldMult, talentSum(talents, 'goldMult'));
+    for (const id of talents) if (TALENTS[id].startRelicId) startIds.add(TALENTS[id].startRelicId);
+    for (const [id, on] of Object.entries(p.grimoire || {})) if (on) grimoire.add(id);
   }
   const rng = new Rng(`${seed}|entrance`);
-  return {
-    levelId, party, map: generateMap(seed, levelId), nodeId: null,
+  const map = generateMap(seed, levelId);
+  if (pactSum(pg, 'allUnknown')) for (const f of map.floors) for (const n of Object.values(f)) if (n.type !== 'boss' && n.type !== 'stairs') n.type = 'unknown';
+  const game = {
+    levelId, party, map, nodeId: null, relics: [], pacts, grimoire: [...grimoire], daily: opts.daily || null, goldMult,
+    elites: 0, bosses: 0,
     rooms: [{ type: 'entrance', shape: { w: 10, d: 9, pillars: 2, torches: 2 } }], roomIndex: 0,
     enemy: null, round: 0, phase: 'path', votes: {}, deadline: Date.now() + VOTE_SECONDS * 1000,
     gold: 0, xp: 0, plevel: 1, blessed: 0, cursed: false, flags: {}, revealed: false, intro: [], bag: { potion_soin: 1 }, shop: null,
     offers: {}, picks: {}, loot: [], outcome: null, lastResult: null, seedTag: rng.int(0, 9999),
     kills: 0, floorStart: { gold: 0, xp: 0, loot: 0, kills: 0 }, // récapitulatif d'étage (mode infini)
   };
+  game.gold += goldStart;
+  game.bag.potion_soin += potions;
+  const intro = [];
+  for (const id of startIds) gainRelic(game, meta, intro, id);
+  for (let k = 0; k < startRelic + pactSum(pg, 'startRelic'); k++) gainRelic(game, meta, intro);
+  if (pacts.length) intro.unshift(`📜 Pactes : ${pacts.map((id) => `${PACTS[id].icon} ${PACTS[id].name}`).join(', ')}.`);
+  game.intro = intro;
+  return game;
 }
 
 function enemyStats(game) {
@@ -170,7 +251,7 @@ function enemyStats(game) {
   return {
     e,
     dc: e.dc + level.dcBonus + (elite ? ELITE.dc : 0) + (game.enemy.intent === 'defend' ? 4 : 0),
-    dmgMax: e.dmg * level.enemyScale * DIFFICULTY.dmg * (elite ? ELITE.dmg : 1) * (game.enemy.minion ? PACK.dmg : 1),
+    dmgMax: e.dmg * level.enemyScale * DIFFICULTY.dmg * (elite ? ELITE.dmg : 1) * (game.enemy.minion ? PACK.dmg : 1) * (1 + pactSum(game, 'enemyDmg')),
   };
 }
 
@@ -196,7 +277,8 @@ function enterRoom(game, seed) {
     const e = ENEMIES[room.enemyId];
     const n = Object.keys(game.party).length;
     const elite = room.type === 'elite';
-    const hp = Math.round(e.hp * level.enemyScale * DIFFICULTY.hp * (1 + 0.5 * (n - 1)) * (elite ? ELITE.hp : 1));
+    const hpMod = Math.max(0.3, 1 + pactSum(game, 'enemyHp') - relicSum(game, 'enemyHp'));
+    const hp = Math.round(e.hp * level.enemyScale * DIFFICULTY.hp * (1 + 0.5 * (n - 1)) * (elite ? ELITE.hp : 1) * hpMod);
     game.enemy = { id: room.enemyId, hp, maxHp: hp, elite, rage: 0, phase: 1, intent: 'attack', slot: -1 };
     rollIntent(game, rng);
     // Sbires : un par joueur en plus du premier, parfois un en solo dans les niveaux avancés
@@ -208,13 +290,16 @@ function enterRoom(game, seed) {
     game.pack = [];
     for (let i = 0; i < count; i++) {
       const id = rng.pick(level.enemies);
-      const mhp = Math.max(4, Math.round(ENEMIES[id].hp * level.enemyScale * DIFFICULTY.hp * PACK.hp));
+      const mhp = Math.max(4, Math.round(ENEMIES[id].hp * level.enemyScale * DIFFICULTY.hp * PACK.hp * hpMod));
       game.enemy = { id, hp: mhp, maxHp: mhp, rage: 0, phase: 1, intent: 'attack', minion: true, slot: i };
       rollIntent(game, rng);
       game.pack.push(game.enemy);
     }
     game.enemy = leader;
     game.rooms[game.roomIndex] = { ...room, pack: game.pack.map((m) => m.id) };
+    if (relicSum(game, 'startBurn')) { game.enemy.burn = relicSum(game, 'startBurn'); game.intro.push(`🔥 Le Tison ardent embrase ${e.name} (brûlure ${game.enemy.burn}).`); }
+    if (relicSum(game, 'startChill')) game.enemy.chill = Math.min(2, relicSum(game, 'startChill'));
+    game.freshFight = true;
     for (const uid of petOwners(game, 'breath')) {
       const dmg = Math.min(game.enemy.hp - 1, rng.dice(2, 6) + 2 * (level.rank || level.id));
       if (dmg <= 0) continue;
@@ -453,7 +538,13 @@ function hurt(game, uid, amount, players, lines, source = 'hit') {
     lines.push(`🐻 L'ours de ${players[uid].name} s'interpose et encaisse une partie du coup.`);
     (game._pets ||= []).push({ uid, kind: 'guard' });
   }
+  if (source === 'hit' && relicSum(game, 'armor')) amount = Math.max(1, amount - relicSum(game, 'armor'));
   m.hp = Math.max(0, m.hp - amount);
+  if (m.hp <= 0 && hasRelic(game, 'phylactery') && !game.phylacteryUsed) {
+    game.phylacteryUsed = true;
+    m.hp = Math.max(1, Math.round(m.maxHp / 3));
+    lines.push(`⚱️ Le Phylactère se brise : ${players[uid].name} revient d'entre les morts !`);
+  }
   if (source === 'hit' && m.pet && ITEMS[m.pet]?.power === 'thorns' && game.enemy?.hp > 1) {
     const back = Math.min(3, game.enemy.hp - 1);
     game.enemy.hp -= back;
@@ -478,14 +569,14 @@ function healAll(game, amount, players, lines, cure = false) {
 
 /** Butin : une tuile de roue (40 %) ou un objet d'équipement. */
 export const TILE_LOOT_CHANCE = 0.4;
-export function rollLoot(rng, levelId, boost = 0, tile = rng.chance(TILE_LOOT_CHANCE)) {
+export function rollLoot(rng, levelId, boost = 0, tile = rng.chance(TILE_LOOT_CHANCE), grimoire = null) {
   const level = getLevel(levelId);
   let rarity = rng.weighted(level.lootTable);
   const order = Object.keys(RARITY);
   if (boost) rarity = order[Math.min(order.length - 1, order.indexOf(rarity) + boost)];
   for (let r = order.indexOf(rarity); r >= 0; r--) {
     // refonte Mage : seules les tuiles de sort (avec une école) tombent en butin, jamais leurs versions améliorées
-    const pool = Object.keys(ITEMS).filter((id) => !ITEMS[id].companion && !!ITEMS[id].tile === tile && (!tile || (ITEMS[id].school && !ITEMS[id].upgradeOf)) && ITEMS[id].rarity === order[r] && ITEMS[id].tier <= (level.rank || level.id));
+    const pool = Object.keys(ITEMS).filter((id) => !ITEMS[id].companion && !!ITEMS[id].tile === tile && (!tile || (ITEMS[id].school && !ITEMS[id].upgradeOf && (!grimoire || !grimoireLocked(id) || grimoire.includes(id)))) && ITEMS[id].rarity === order[r] && ITEMS[id].tier <= (level.rank || level.id));
     if (pool.length) return rng.pick(pool);
   }
   return tile ? 't_epee' : 'dague_rouillee';
@@ -527,13 +618,14 @@ function petOwners(game, power) {
 }
 
 function gainLoot(game, rng, lines, boost = 0) {
-  const itemId = rollLoot(rng, game.levelId, boost);
+  const itemId = rollLoot(rng, game.levelId, boost + pactSum(game, 'lootBoost'), undefined, game.grimoire || null);
   game.loot = [...(game.loot || []), itemId];
   lines.push(`🎁 ${ITEMS[itemId].tile ? 'Nouvelle tuile de roue' : 'Butin'} : ${ITEMS[itemId].icon} ${ITEMS[itemId].name} (${RARITY[ITEMS[itemId].rarity].label})${ITEMS[itemId].tile ? ` — ${ITEMS[itemId].text}` : ''}`);
 }
 
 function gainGold(game, n, lines) {
   if (n <= 0) return;
+  n = Math.round(n * (1 + relicSum(game, 'goldMult') + pactSum(game, 'gold') + (game.goldMult || 0)));
   game.gold = (game.gold || 0) + n;
   lines.push(`💰 +${n} pièces d'or.`);
 }
@@ -574,6 +666,50 @@ function applyEffect(game, players, rng, lines, e, actor, level) {
   if (e.unflag && game.flags) delete game.flags[e.unflag];
   if (e.reveal) game.revealed = true;
   if (e.companion) gainCompanion(game, rng, lines, e.companionBoost || 0);
+  if (e.sacrifice) {
+    for (const [u, m] of Object.entries(game.party)) if (m.alive) {
+      const loss = Math.max(1, Math.round(m.maxHp * e.sacrifice));
+      m.hp = Math.max(1, m.hp - loss);
+      lines.push(`🩸 ${players[u].name} offre ${loss} PV.`);
+    }
+  }
+  if (e.relic) for (let k = 0; k < (e.relic === true ? 1 : e.relic); k++) gainRelic(game, rng, lines);
+  if (e.upgrade) {
+    for (const [u, m] of Object.entries(game.party)) if (m.alive) {
+      const wheel = Object.values(m.wheel || {});
+      const names = upgradeWheel(wheel, e.upgrade);
+      m.wheel = wheel;
+      lines.push(names.length ? `🔨 ${players[u].name} améliore : ${names.join(', ')}.` : `🔨 ${players[u].name} n'a plus rien à améliorer.`);
+    }
+  }
+  if (e.study) {
+    for (const [u, m] of Object.entries(game.party)) if (m.alive) {
+      const wheel = Object.values(m.wheel || {});
+      for (let k = 0; k < e.study; k++) {
+        const i = wheel.indexOf('t_rate');
+        if (i < 0) break;
+        const id = rollLoot(rng, game.levelId, e.studyBoost || 0, true, game.grimoire || null);
+        wheel[i] = id;
+        lines.push(`📚 ${players[u].name} apprend ${TILES[id].icon} ${TILES[id].name} (à la place d'un Raté, pour ce run).`);
+      }
+      m.wheel = wheel;
+    }
+  }
+  if (e.purge) {
+    for (const [u, m] of Object.entries(game.party)) {
+      const wheel = Object.values(m.wheel || {});
+      const n = wheel.filter((id) => id === 't_maudit').length;
+      if (n) { m.wheel = wheel.map((id) => (id === 't_maudit' ? 't_rate' : id)); lines.push(`✨ ${players[u].name} se libère de ${n} malédiction${n > 1 ? 's' : ''}.`); }
+    }
+  }
+  if (e.curseTile) {
+    for (const [u, m] of Object.entries(game.party)) if (m.alive) {
+      const wheel = Object.values(m.wheel || {});
+      for (let k = 0; k < e.curseTile; k++) curseWheel(wheel, rng);
+      m.wheel = wheel;
+    }
+    lines.push('🕸️ Une tuile maudite se glisse dans chaque roue.');
+  }
 }
 
 /** L'ennemi agit selon son intention annoncée. */
@@ -602,15 +738,15 @@ function applyTile(game, players, uid, c, t, bonus, mult, halve, ctx = { feu: 0,
   const en = game.enemy;
   const statMod = t.stat ? Math.max(0, c.stats[t.stat]) : 0;
   // Résonance : chaque sort arcanique déjà lancé ce tour renforce les suivants
-  const resonance = t.school === 'arcane' && ctx.arcane ? 2 * ctx.arcane : 0;
-  const amount = (t.base || 0) + (t.mult || 1) * statMod + resonance;
+  const resonance = t.school === 'arcane' && ctx.arcane ? (2 + relicSum(game, 'resonance')) * ctx.arcane : 0;
+  const amount = (t.base || 0) + (t.mult || 1) * statMod + resonance + (t.school ? relicSum(game, 'school', t.school) : 0);
   const out = { dealt: 0, part: `${t.icon} ${t.name}`, stat: null, guard: false };
   if (t.kind === 'dmg' || t.kind === 'smite' || t.kind === 'gold') {
     const perHit = t.kind === 'gold' ? 2 : Math.max(1, amount + bonus);
     let d = perHit * (t.hits || 1) * (t.undead && e.undead ? t.undead : 1) * mult;
     // Fracas : la foudre brise la glace (dégâts doublés, le froid disparaît)
     const shatter = t.school === 'foudre' && (en.chill > 0 || en.frozen);
-    if (shatter) { d *= 2; en.chill = 0; }
+    if (shatter) { d *= 2 + relicSum(game, 'shatter'); en.chill = 0; }
     if (halve) d = Math.ceil(d / 2);
     en.hp -= d;
     out.dealt = d;
@@ -627,7 +763,9 @@ function applyTile(game, players, uid, c, t, bonus, mult, halve, ctx = { feu: 0,
       out.part += ` 💥 Combustion (${blast})`;
       en.burn = 0;
     }
-    if (t.burn) en.burn = (en.burn || 0) + t.burn * mult;
+    if (t.burn) en.burn = (en.burn || 0) + (t.burn + relicSum(game, 'burnPlus')) * mult;
+    const me = game.party[uid];
+    if (relicSum(game, 'lifesteal') && me?.alive && t.kind !== 'gold') me.hp = Math.min(me.maxHp, me.hp + relicSum(game, 'lifesteal'));
     if (t.kind === 'gold') game.gold = (game.gold || 0) + t.base * mult;
     if (t.kind === 'smite') healAll(game, t.heal * mult, players, [], false);
   } else if (t.kind === 'heal') {
@@ -636,13 +774,15 @@ function applyTile(game, players, uid, c, t, bonus, mult, halve, ctx = { feu: 0,
     out.stat = 'sag';
   } else if (t.kind === 'guard') {
     out.guard = true;
-    if (t.base) healAll(game, t.base * mult, players, [], false);
-  }
-  // Givre : froid (l'ennemi frappe moins fort) et gel (il perd son action)
-  if (t.chill) en.chill = Math.min(2, (en.chill || 0) + t.chill);
-  if (t.freeze) { en.frozen = true; out.part += ' 🧊 gelé !'; }
-  if (t.aoe && (t.chill || t.freeze)) for (const m of Object.values(game.pack || {})) if (m.hp > 0) { if (t.chill) m.chill = Math.min(2, (m.chill || 0) + t.chill); if (t.freeze) m.frozen = true; }
-  if (t.school) ctx[t.school] = (ctx[t.school] || 0) + 1; else if (t.kind === 'poison') {
+    const heal = (t.base || 0) * mult + relicSum(game, 'guardHeal');
+    if (heal) healAll(game, heal, players, [], false);
+  } else if (t.kind === 'curse') {
+    // tuile maudite : le lanceur se blesse (sans en mourir)
+    const me = game.party[uid];
+    const loss = Math.min((t.base || 2) * mult, Math.max(0, me.hp - 1));
+    me.hp -= loss;
+    out.part += ` (−${loss} PV pour ${players[uid]?.name || 'le lanceur'})`;
+  } else if (t.kind === 'poison') {
     game.enemy.poison = 3;
     game.enemy.poisonDmg = Math.max(game.enemy.poisonDmg || 0, t.base * mult);
   } else if (t.kind === 'bless') {
@@ -662,6 +802,11 @@ function applyTile(game, players, uid, c, t, bonus, mult, halve, ctx = { feu: 0,
     }
     out.stat = 'sag';
   }
+  // Givre : froid (l'ennemi frappe moins fort) et gel (il perd son action)
+  if (t.chill) en.chill = Math.min(2, (en.chill || 0) + t.chill);
+  if (t.freeze) { en.frozen = true; out.part += ' 🧊 gelé !'; }
+  if (t.aoe && (t.chill || t.freeze)) for (const m of Object.values(game.pack || {})) if (m.hp > 0) { if (t.chill) m.chill = Math.min(2, (m.chill || 0) + t.chill); if (t.freeze) m.frozen = true; }
+  if (t.school) ctx[t.school] = (ctx[t.school] || 0) + 1;
   return out;
 }
 
@@ -698,7 +843,7 @@ function spinWheels(game, players, rng, lines) {
     const wheel = sanitizeWheel(m.wheel, null, classId);
     const c = charOf(game, players, uid);
     const bonus = () => dmgBonusOf(players, uid, c) + (game.blessed > 0 ? 2 : 0) - (game.cursed ? 1 : 0);
-    const picks = spinIndexes(rng, wheel, SPINS_PER_ATTACK, c.luck, MAX_SPINS);
+    const picks = spinIndexes(rng, wheel, SPINS_PER_ATTACK + (game.freshFight ? relicSum(game, 'firstSpins') : 0), c.luck, MAX_SPINS);
     const tiles = picks.map((i) => TILES[wheel[i]]);
     const jm = 2 ** tiles.filter((t) => t.kind === 'jackpot').length;
     let dealt = 0, mainStat = null;
@@ -789,6 +934,7 @@ function enemyAct(game, players, rng, lines, { failed, guarded }) {
 }
 
 function endOfTurn(game, players, lines) {
+  game.freshFight = false;
   for (const [uid, m] of Object.entries(game.party)) {
     if (!m.alive || !m.poison) continue;
     hurt(game, uid, 2, players, lines, 'poison');
@@ -988,8 +1134,15 @@ export function resolveChoice(gameIn, players, choiceId, seed) {
       } else {
         gainGold(game, Math.round(rng.int(de.gold[0], de.gold[1]) * (elite ? ELITE.gold : 1)), lines);
         gainXp(game, de.xp * (elite ? ELITE.xp : 1));
-        if (de.boss) { gainLoot(game, rng, lines, 1); gainLoot(game, rng, lines); if (rng.chance(0.35)) gainCompanion(game, rng, lines, 1); }
-        else if (elite) { gainLoot(game, rng, lines, ELITE.lootBoost); if (rng.chance(0.12)) gainCompanion(game, rng, lines); }
+        if (de.boss) {
+          game.bosses = (game.bosses || 0) + 1;
+          gainLoot(game, rng, lines, 1); gainLoot(game, rng, lines); if (rng.chance(0.35)) gainCompanion(game, rng, lines, 1);
+          for (let k = 0; k < 1 + pactSum(game, 'bossRelic'); k++) gainRelic(game, rng, lines);
+        } else if (elite) {
+          game.elites = (game.elites || 0) + 1;
+          gainLoot(game, rng, lines, ELITE.lootBoost); if (rng.chance(0.12)) gainCompanion(game, rng, lines);
+          gainRelic(game, rng, lines);
+        }
         else if (rng.chance(0.4)) gainLoot(game, rng, lines);
       }
       const rest = Object.values(game.pack || {});
@@ -1016,6 +1169,12 @@ export function resolveChoice(gameIn, players, choiceId, seed) {
         return game.enemy;
       });
       game.enemy = front;
+    }
+  }
+  if (roomDone && isFight(room) && !game.enemy?.fled) {
+    for (const [uid, m] of Object.entries(game.party)) {
+      const heal = relicSum(game, 'healAfter') + (m.healAfter || 0);
+      if (m.alive && heal && m.hp < m.maxHp) { m.hp = Math.min(m.maxHp, m.hp + heal); lines.push(`🌙 ${players[uid]?.name || '?'} récupère ${heal} PV.`); }
     }
   }
   if (roomDone) {

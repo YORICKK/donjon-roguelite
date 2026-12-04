@@ -379,12 +379,97 @@ export const EVENTS = {
     },
   ],
 
+  // ---------- Nouvelles salles de la refonte ----------
+  forge: [
+    {
+      id: 'forge_naine', title: 'La forge des runes',
+      text: 'Une enclume couverte de runes encore tièdes. Un marteau attend qu’on le prenne.',
+      choices: [
+        { id: 'affuter', label: 'Graver vos sorts (1 amélioration)', safe: true, success: { upgrade: 1, text: 'Les runes s’allument sur vos sorts.' } },
+        { id: 'forger', label: 'Forger à pleine puissance (2 améliorations)', stat: 'int', dc: 12, success: { upgrade: 2, text: 'Les runes chantent : deux sorts gagnent en puissance !' }, fail: { upgrade: 1, damage: 3, text: 'Une rune explose, mais un sort est tout de même gravé.' } },
+        { id: 'purifier', label: 'Brûler les malédictions', safe: true, requires: {}, success: { purge: true, text: 'Le feu runique consume ce qui vous ronge.' } },
+      ],
+    },
+    {
+      id: 'forge_abandonnee', title: 'La forge abandonnée',
+      text: 'Le soufflet tient encore. Un forgeron fantôme vous observe en silence.',
+      choices: [
+        { id: 'forge_payer', label: 'Payer le fantôme (25 or) : 2 améliorations', cost: { gold: 25 }, safe: true, success: { upgrade: 2, text: 'Le fantôme hoche la tête et martèle vos sorts.' } },
+        { id: 'forge_seul', label: 'Travailler seul (1 amélioration)', safe: true, success: { upgrade: 1, text: 'Ce n’est pas parfait, mais ça tient.' } },
+      ],
+    },
+    {
+      id: 'forge_volcan', title: 'Le cœur du volcan',
+      text: 'Une coulée de lave sert d’enclume. La chaleur est insoutenable, la puissance aussi.',
+      choices: [
+        { id: 'tremper', label: 'Tremper vos sorts dans la lave (3 améliorations, −30 % PV)', safe: true, success: { upgrade: 3, sacrifice: 0.3, text: 'Vos sorts ressortent incandescents.' } },
+        { id: 'chauffer', label: 'Chauffer prudemment (1 amélioration)', safe: true, success: { upgrade: 1, text: 'Un travail soigné.' } },
+        { id: 'braise_r', label: 'Ramasser une braise vivante', stat: 'dex', dc: 13, success: { relic: 1, text: 'La braise s’apaise dans votre main.' }, fail: { damage: 4, text: 'Aïe.' } },
+      ],
+    },
+  ],
+  altar: [
+    {
+      id: 'autel_sang', title: 'L’autel de sang',
+      text: 'Une vasque sombre. Une voix murmure : « Un peu de vie, contre un peu de pouvoir… »',
+      choices: [
+        { id: 'sacrifier', label: 'Offrir 20 % de vos PV : une relique', safe: true, success: { sacrifice: 0.2, relic: 1, text: 'Le sang disparaît dans la vasque. Un objet ancien remonte à la surface.' } },
+        { id: 'sacrifier_tout', label: 'Offrir 40 % de vos PV : deux reliques et une malédiction', safe: true, success: { sacrifice: 0.4, relic: 2, curseTile: 1, text: 'La vasque déborde. Deux reliques… et une ombre qui s’accroche à vous.' } },
+        { id: 'refuser', label: 'Refuser et partir', safe: true, success: { text: 'La voix soupire.' } },
+      ],
+    },
+    {
+      id: 'autel_dechu', title: 'L’autel du dieu déchu',
+      text: 'Une statue sans visage tend la main. Une relique y brille, prise dans la pierre.',
+      choices: [
+        { id: 'arracher', label: 'Arracher la relique', stat: 'for', dc: 13, success: { relic: 1, text: 'La pierre cède !' }, fail: { relic: 1, curseTile: 1, damage: 3, text: 'Vous l’arrachez, mais la statue vous maudit.' } },
+        { id: 'prier_dechu', label: 'Prier pour la purifier', stat: 'sag', dc: 12, success: { relic: 1, purge: true, text: 'La statue s’effrite doucement en vous offrant son trésor.' }, fail: { curseTile: 1, text: 'Le dieu déchu n’apprécie pas.' } },
+      ],
+    },
+    {
+      id: 'autel_echange', title: 'L’autel des échanges',
+      text: 'Deux plateaux de balance en obsidienne. L’un est vide, l’autre porte une relique.',
+      choices: [
+        { id: 'peser_or', label: 'Peser votre or (40 or) : une relique', cost: { gold: 40 }, safe: true, success: { relic: 1, text: 'La balance s’équilibre.' } },
+        { id: 'peser_vie', label: 'Peser votre vie (25 % PV) : une relique', safe: true, success: { sacrifice: 0.25, relic: 1, text: 'La balance penche, la relique est à vous.' } },
+        { id: 'tricher', label: 'Tricher sur la pesée', stat: 'dex', dc: 14, success: { relic: 1, gold: [5, 15], text: 'Personne n’a rien vu.' }, fail: { curseTile: 1, damage: 2, text: 'La balance vous maudit.' } },
+      ],
+    },
+  ],
+  library: [
+    {
+      id: 'bibliotheque_engloutie', title: 'La bibliothèque engloutie',
+      text: 'Des grimoires flottent dans une eau immobile. Certains brillent encore.',
+      choices: [
+        { id: 'etudier', label: 'Étudier (2 sorts à la place de « Raté »)', safe: true, success: { study: 2, text: 'Vous recopiez deux sorts dans votre roue.' } },
+        { id: 'grimoire_rare', label: 'Plonger chercher un grimoire rare', stat: 'dex', dc: 12, success: { study: 1, studyBoost: 1, xp: 2, text: 'Un grimoire ancien, encore lisible !' }, fail: { damage: 2, text: 'L’eau est plus froide qu’elle n’en a l’air.' } },
+        { id: 'purifier_b', label: 'Lire un rituel de purification', safe: true, success: { purge: true, xp: 1, text: 'Les malédictions s’effacent de vos roues.' } },
+      ],
+    },
+    {
+      id: 'scriptorium', title: 'Le scriptorium',
+      text: 'Un moine squelette recopie un livre sans fin. Il vous tend une plume.',
+      choices: [
+        { id: 'recopier', label: 'Recopier un sort (1 sort, 1 amélioration)', safe: true, success: { study: 1, upgrade: 1, text: 'Votre écriture n’a jamais été aussi belle.' } },
+        { id: 'voler_livre', label: 'Voler un livre', stat: 'dex', dc: 11, success: { study: 2, text: 'Deux sorts pour le prix d’aucun.' }, fail: { curseTile: 1, text: 'Le moine vous maudit sans lever les yeux.' } },
+      ],
+    },
+    {
+      id: 'observatoire', title: 'L’observatoire des arcanes',
+      text: 'Un plafond d’étoiles mouvantes dessine des runes. Elles changent quand on les regarde.',
+      choices: [
+        { id: 'lire_etoiles', label: 'Lire les étoiles (1 sort rare)', stat: 'int', dc: 12, success: { study: 1, studyBoost: 1, xp: 2, text: 'Une constellation devient un sort.' }, fail: { study: 1, text: 'Vous ne comprenez qu’à moitié, mais c’est déjà ça.' } },
+        { id: 'cartographier', label: 'Cartographier le donjon', safe: true, success: { reveal: true, xp: 1, text: 'Les portes inconnues n’ont plus de secret.' } },
+      ],
+    },
+  ],
   rest: [
     {
       id: 'campement', title: 'Un ancien campement',
       text: "Les restes d'un feu de camp. L'endroit semble calme.",
       choices: [
         { id: 'reposer', label: 'Se reposer', safe: true, success: { heal: 5, text: 'Vous reprenez des forces.' } },
+        { id: 'mediter', label: 'Méditer sur vos sorts (amélioration)', safe: true, success: { upgrade: 1, text: 'Les flammes dansent ; un sort vous apparaît plus clairement.' } },
         { id: 'fouiller', label: 'Fouiller les sacs abandonnés', stat: 'dex', dc: 10, success: { loot: 0.4, gold: [5, 15], text: 'Vous trouvez quelque chose.' }, fail: { damage: 2, text: 'Un scorpion se cachait dans un sac.' } },
       ],
     },
@@ -393,6 +478,7 @@ export const EVENTS = {
       text: 'Une vapeur douce s’élève d’un bassin naturel. L’eau est tiède et claire.',
       choices: [
         { id: 'baigner', label: 'S’y baigner', safe: true, success: { heal: 7, cure: true, text: 'Les muscles se détendent, le poison s’en va.' } },
+        { id: 'mediter_s', label: 'Méditer dans la vapeur (amélioration)', safe: true, success: { upgrade: 1, heal: 2, text: 'Dans la vapeur, un sort se révèle sous un jour nouveau.' } },
         { id: 'veiller', label: 'Se baigner à tour de rôle en montant la garde', stat: 'sag', dc: 10, success: { heal: 9, cure: true, xp: 1, text: 'Un repos parfait.' }, fail: { heal: 4, text: 'Des bruits vous empêchent de vous détendre vraiment.' } },
       ],
     },

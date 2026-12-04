@@ -4,11 +4,21 @@ import { ITEMS, RARITY, MAX_EQUIPPED, isGear } from '../data/items.js';
 import { TILES, WHEEL_SIZE, TILE_GROUPS, ownedTiles, tileColor, tileGroup, tileValue } from '../data/wheel.js';
 import { wheelSvg } from './wheel.js';
 import { SKINS, skinUnlocked, currentSkin, skinWheel } from '../data/skins.js';
+import { PACTS } from '../data/relics.js';
 import { LEVELS, getLevel, isEndless, ENDLESS_START } from '../data/levels.js';
 import { computeCharacter } from '../core/engine.js';
 import { online } from '../net/index.js';
 import { esc } from './dom.js';
 import { portrait, statLine, itemChip, heroBar, currentWheel } from './common.js';
+
+/** Pactes du run : plus dur, mais plus d'éclats et de récompenses. L'hôte choisit ; le défi du jour impose le sien. */
+function pactsBlock(app, L, isHost) {
+  const on = L.pacts || {};
+  const locked = !!L.daily || !isHost;
+  return `<div class="pacts"><h3>Pactes ${L.daily ? '<span class="chip">Défi du jour</span>' : ''}</h3>
+    <div class="pact-row">${Object.entries(PACTS).map(([id, p]) => `<button class="pact${on[id] ? ' on' : ''}" data-action="pact" data-id="${id}" ${locked ? 'disabled' : ''} title="${esc(p.desc)}">
+      <span class="ico">${p.icon}</span><span><b>${esc(p.name)}</b><br><span class="muted small">${esc(p.desc)} · éclats +${Math.round(p.shards * 100)} %</span></span></button>`).join('')}</div></div>`;
+}
 
 /** Tenues du mage : débloquées (cliquables) ou verrouillées (condition et progression). */
 function skinRow(app) {
@@ -77,6 +87,7 @@ export function renderLobby(app, L) {
           <p class="muted small">${level.endless
             ? `Étages de ${level.rooms} salles + boss, de plus en plus durs. Après chaque boss : descendre, ou remonter avec tout le butin. Le butin des étages finis est assuré.${app.profile.bestDepth ? ` Record : étage ${app.profile.bestDepth}.` : ''}`
             : `${level.rooms} salles + boss · DD +${level.dcBonus} · ennemis ×${level.enemyScale}`}</p>
+          ${pactsBlock(app, L, isHost)}
           ${L.lastOutcome ? `<p class="small">Dernier run : ${L.lastOutcome === 'victory' ? '🏆 Victoire' : '☠️ Défaite'}</p>` : ''}
         </div>
       </section>

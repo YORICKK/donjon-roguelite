@@ -35,6 +35,7 @@ export function renderMenu(app) {
     </div>
     <div class="menu-actions">
     <button class="primary endless-btn" data-action="endless">♾️ Mode infini<br><span class="small">Des étages sans fin${app.profile.bestDepth ? ` · record : étage ${app.profile.bestDepth}` : ''}</span></button>
+    <button class="daily-btn" data-action="daily">🗓️ Défi du jour<br><span class="small">Même donjon et même pacte pour tous, aujourd'hui</span></button>
     <button data-action="solo">⚔️ Campagne solo</button>
     <button data-action="create">👥 Créer un salon</button>
     <form data-form="join" class="row">
@@ -42,7 +43,7 @@ export function renderMenu(app) {
       <button>Rejoindre</button>
     </form>
     <button data-action="inventory">🎒 Inventaire (${inv})</button>
-    <button data-action="leaderboard">🏆 Classement du mode infini</button>
+    <div class="row"><button data-action="leaderboard">🏆 Classement infini</button><button data-action="dailyBoard">🗓️ Classement du jour</button></div>
     ${accountBlock(app, 'menu')}
     <button class="ghost small" data-action="logout">Changer de pseudo</button>
     ${online ? '' : '<p class="muted small">Mode local : le multijoueur marche entre onglets de ce navigateur.</p>'}
@@ -55,7 +56,7 @@ export function renderLeaderboard(app) {
   const mine = (app.profile.bestDepth || 0);
   return `
   <div class="screen"><div class="panel ornate">
-    <h2>🏆 Classement — mode infini</h2>
+    <h2>${app.boardDaily ? `🗓️ Défi du jour — ${esc(app.boardDaily)}` : '🏆 Classement — mode infini'}</h2>
     <p class="muted small">L'étage le plus profond atteint par chaque joueur.${mine ? ` Votre record : <b>étage ${mine}</b>.` : ' Jouez au mode infini pour y figurer !'}</p>
     ${!rows ? '<p class="muted">Chargement…</p>' : !rows.length ? `<p class="muted">${app.boardError ? 'Classement indisponible pour le moment.' : 'Personne pour l’instant : soyez le premier !'}</p>` : `
     <ol class="board">${rows.map((r, i) => `

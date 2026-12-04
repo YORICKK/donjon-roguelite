@@ -18,6 +18,7 @@ import { toast } from './ui/dom.js';
 import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel } from './ui/views.js';
 import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
 import { SKINS, skinUnlocked, unlockedSkins, currentSkin, skinWheel } from './data/skins.js';
+import { todayKey, dailyPact, dailySeed } from './data/daily.js';
 import { actionFor } from './scene/anim.js';
 import { chooseVote, pickBoon } from './core/autoplay.js';
 
@@ -416,7 +417,7 @@ function normalize(L) {
   return L;
 }
 
-async function enterLobby(api, code, create, levelId = null) {
+async function enterLobby(api, code, create, levelId = null, extra = null) {
   app.api = api;
   app.code = code;
   app.waLink = `https://wa.me/?text=${encodeURIComponent(inviteText())}`;
@@ -427,11 +428,13 @@ async function enterLobby(api, code, create, levelId = null) {
   render();
   // une seule classe jouable : on la donne d'office (avec sa roue et son niveau)
   const only = ACTIVE_CLASSES.length === 1 ? ACTIVE_CLASSES[0] : null;
-  const hero = only ? { classId: only, heroLevel: heroLevel(app.profile.heroXp?.[only] || 0), wheel: currentWheel(app, only), skin: currentSkin(app.profile, only) } : { classId: null };
+  const meta = { talents: app.profile.talents || {}, grimoire: app.profile.grimoire || {} };
+  const hero = only ? { classId: only, heroLevel: heroLevel(app.profile.heroXp?.[only] || 0), wheel: currentWheel(app, only), skin: currentSkin(app.profile, only), ...meta } : { classId: null };
   const player = { name: app.name, joinedAt: Date.now(), online: true, ready: false, equipped: [], ...hero };
   if (create) {
     await api.create(code, {
       hostUid: app.uid, status: 'lobby', levelId: levelId || Math.min(app.profile.unlockedLevel || 1, LEVELS.length), seed: randomSeed(),
+      daily: null, pacts: null, ...(extra || {}),
       players: { [app.uid]: player },
     });
   } else {
@@ -533,6 +536,10 @@ async function maybeSaveRun() {
       leaderboard.submit(app.uid, { name: app.name.slice(0, 16), depth, classId: classId || null, party })
         .catch((e) => console.warn('Classement indisponible', e));
     }
+    if (g.daily) {
+      leaderboard.submitDaily(g.daily, app.uid, { name: app.name.slice(0, 16), depth, party: Object.keys(g.party || {}).length })
+        .catch((e) => console.warn('Classement du jour indisponible', e));
+    }
   } else if (g.outcome === 'victory') {
     app.profile.wins = (app.profile.wins || 0) + 1;
     app.profile.unlockedLevel = Math.min(LEVELS.length, Math.max(app.profile.unlockedLevel || 1, g.levelId + 1));
@@ -567,6 +574,25 @@ const actions = {
     app.solo = true;
     await enterLobby(soloLobbies, `SOLO-${app.uid}`, true);
   },
+  async daily() {
+    app.solo = true;
+    const day = todayKey();
+    await enterLobby(soloLobbies, `SOLO-${app.uid}`, true, ENDLESS_START, { daily: day, seed: dailySeed(day), pacts: { [dailyPact(day)]: true } });
+  },
+  async dailyBoard() {
+    app.screen = 'leaderboard';
+    app.boardDaily = todayKey();
+    app.board = null;
+    render();
+    try { app.board = await leaderboard.topDaily(app.boardDaily, 20); } catch (e) { console.warn(e); app.board = []; app.boardError = true; }
+    if (app.screen === 'leaderboard') render();
+  },
+  pact(el) {
+    const L = app.lobby;
+    if (!L || L.hostUid !== app.uid || L.daily) return;
+    upd({ [`pacts/${el.dataset.id}`]: L.pacts?.[el.dataset.id] ? null : true });
+  },
+  info(el) { toast(el.dataset.text); },
   async endless() {
     app.solo = true;
     await enterLobby(soloLobbies, `SOLO-${app.uid}`, true, ENDLESS_START);
@@ -578,6 +604,7 @@ const actions = {
   },
   inventory() { app.screen = 'inventory'; render(); },
   async leaderboard() {
+    app.boardDaily = null;
     app.screen = 'leaderboard';
     app.board = null;
     render();
@@ -701,7 +728,8 @@ const actions = {
     const seed = L.seed || randomSeed();
     // l'hôte qui lance est forcément là, même si sa présence n'a pas encore été rétablie
     const players = Object.fromEntries(Object.entries(L.players || {}).filter(([uid, p]) => (p.online !== false || uid === app.uid) && p.classId));
-    upd({ status: 'playing', seed, game: createGame(seed, L.levelId || 1, players), [`players/${app.uid}/online`]: true });
+    const pacts = Object.keys(L.pacts || {}).filter((id) => L.pacts[id]);
+    upd({ status: 'playing', seed, game: createGame(seed, L.levelId || 1, players, { pacts, daily: L.daily || null }), [`players/${app.uid}/online`]: true });
   },
   toggleAuto() {
     app.auto = !app.auto;
@@ -719,7 +747,7 @@ const actions = {
   },
   continue() { if (app.spinning) return; resolving = `${app.lobby.seed}|${stepKey(app.lobby.game)}`; doContinue(); },
   relobby() {
-    const patch = { status: 'lobby', game: null, seed: randomSeed() };
+    const patch = { status: 'lobby', game: null, seed: app.lobby.daily ? dailySeed(app.lobby.daily) : randomSeed() };
     for (const uid of Object.keys(app.lobby.players || {})) patch[`players/${uid}/ready`] = false;
     upd(patch);
   },

@@ -14,5 +14,14 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 16
         && (resource == null || request.resource.data.depth >= resource.data.depth);
     }
+    // Défi du jour : même règle, un classement par jour (AAAA-MM-JJ).
+    match /daily/{day}/scores/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && day.size() == 10
+        && request.resource.data.depth is int && request.resource.data.depth >= 1 && request.resource.data.depth <= 500
+        && request.resource.data.name is string && request.resource.data.name.size() <= 16
+        && (resource == null || request.resource.data.depth >= resource.data.depth);
+    }
   }
 }

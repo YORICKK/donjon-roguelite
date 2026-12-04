@@ -614,3 +614,14 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 /* Roue 3D en combat : la roue dessinée du héros disparaît (les pastilles des résultats restent) */
 .spins.w3d .spin:not(.ult-spin) > .wheel { display: none; }
 .spins.w3d .spin:not(.ult-spin) { min-height: 0; }
+
+/* ---------- Pactes et reliques ---------- */
+.pacts h3 { margin: 8px 0 4px; }
+.pact-row { display: grid; gap: 4px; }
+.pact { display: flex; gap: 6px; align-items: center; text-align: left; padding: 4px 8px; min-height: 0; font-size: 0.78rem; line-height: 1.2; border: 1px solid #4a3420; background: #1a100a; }
+.pact .ico { font-size: 1.2rem; }
+.pact.on { border-color: #c0392b; background: linear-gradient(90deg, #4a1210, #1a100a); box-shadow: 0 0 8px #c0392b88; }
+.pact:disabled { opacity: 0.85; }
+.runstats .relic { cursor: pointer; filter: drop-shadow(0 0 3px #ffd36b88); }
+.runstats .pact-ico { filter: drop-shadow(0 0 3px #ff4a4a99); }
+.daily-btn { background: linear-gradient(135deg, #3a2a6a, #1a1230); border-color: #8a6aff; }

@@ -80,6 +80,19 @@ export const firebaseLobbies = {
 
 /** Classement du mode infini (Firestore, une ligne par joueur : son meilleur étage). */
 export const firebaseLeaderboard = {
+  /** Défi du jour : une ligne par joueur et par jour (son meilleur étage). */
+  async submitDaily(day, uid, entry) {
+    ensure();
+    const ref = doc(fs, 'daily', day, 'scores', uid);
+    const old = await getDoc(ref).catch(() => null);
+    if (old?.exists() && (old.data().depth || 0) >= entry.depth) return;
+    await setDoc(ref, { ...entry, at: Date.now() });
+  },
+  async topDaily(day, n = 20) {
+    ensure();
+    const snap = await getDocs(query(collection(fs, 'daily', day, 'scores'), orderBy('depth', 'desc'), limit(n)));
+    return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  },
   async submit(uid, entry) {
     ensure();
     await setDoc(doc(fs, 'leaderboard', uid), { ...entry, at: Date.now() });

@@ -31,6 +31,13 @@ function effectValue(e = {}, g) {
   if (e.damageAll) v -= e.damageAll * (hp < 0.5 ? 3 : 1.5);
   if (e.poison || e.poisonAll) v -= 4;
   if (e.curse) v -= 9;
+  // refonte : forge, reliques, bibliothèque, malédictions, sacrifice
+  if (e.upgrade) v += 5 * e.upgrade;
+  if (e.relic) v += 9 * (e.relic === true ? 1 : e.relic);
+  if (e.study) v += 4 * e.study * (1 + (e.studyBoost || 0));
+  if (e.purge) v += 6 * Object.values(g.party).reduce((n, m) => n + Object.values(m.wheel || {}).filter((id) => id === 't_maudit').length, 0);
+  if (e.curseTile) v -= 6 * e.curseTile;
+  if (e.sacrifice) v -= e.sacrifice * (hp < 0.5 ? 60 : 25);
   return v;
 }
 

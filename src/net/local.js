@@ -51,6 +51,15 @@ export const localLobbies = {
 /** Classement local (ce navigateur seulement). */
 const LB_KEY = 'donjon:leaderboard';
 export const localLeaderboard = {
+  async submitDaily(day, uid, entry) {
+    const key = `${LB_KEY}:${day}`;
+    const all = read(key) || {};
+    if ((all[uid]?.depth || 0) < entry.depth) { all[uid] = { ...entry, at: Date.now() }; write(key, all); }
+  },
+  async topDaily(day, n = 20) {
+    return Object.entries(read(`${LB_KEY}:${day}`) || {}).map(([uid, e]) => ({ uid, ...e }))
+      .sort((a, b) => b.depth - a.depth || a.at - b.at).slice(0, n);
+  },
   async submit(uid, entry) { const all = read(LB_KEY) || {}; all[uid] = { ...entry, at: Date.now() }; write(LB_KEY, all); },
   async top(n = 20) {
     return Object.entries(read(LB_KEY) || {}).map(([uid, e]) => ({ uid, ...e }))

@@ -53,7 +53,7 @@ export const LEVELS = [
 
 // Carte : `rooms` étages avant le boss, 2 à 3 portes par étage. Les poids `weights` décident
 // du type de chaque porte ; élite, marchand et inconnu sont ajoutés à partir du 2e étage.
-export const MAP_EXTRA_WEIGHTS = { elite: 1, shop: 1, unknown: 1.5 };
+export const MAP_EXTRA_WEIGHTS = { elite: 1, shop: 1, unknown: 1.5, forge: 0.9, altar: 0.6, library: 0.7 };
 
 // ---------- Mode infini ----------
 // Étages sans fin : l'étage N reprend le biome du niveau ((N-1) mod 6) + 1, avec une difficulté qui

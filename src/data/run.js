@@ -15,6 +15,9 @@ export const NODE_TYPES = {
   unknown: { icon: '❓', label: 'Inconnu' },
   boss: { icon: '👹', label: 'Boss' },
   stairs: { icon: '🪜', label: 'Escalier', desc: 'Descendre plus bas… ou remonter avec le butin' },
+  forge: { icon: '🔨', label: 'Forge', desc: 'Améliorer vos sorts pour ce run' },
+  altar: { icon: '🩸', label: 'Autel de sang', desc: 'Sacrifier des PV contre une relique' },
+  library: { icon: '📚', label: 'Bibliothèque', desc: 'Apprendre de nouveaux sorts' },
 };
 
 /** Modificateurs des ennemis d'élite. */

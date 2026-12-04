@@ -16,7 +16,7 @@ export const MAX_SPINS = 8;
 export const SPINS_PER_ATTACK = 2;
 
 export const STAT_COLORS = { for: '#c0392b', int: '#2e86de', dex: '#27ae60', sag: '#e1b12c' };
-export const KIND_COLORS = { miss: '#3a3a44', guard: '#7f8c9a', poison: '#6ab04c', gold: '#d4a017', jackpot: '#ff2e88', respin: '#8e44ad', revive: '#f5f0dc', bless: '#f7d774' };
+export const KIND_COLORS = { curse: '#3b2a4a', miss: '#3a3a44', guard: '#7f8c9a', poison: '#6ab04c', gold: '#d4a017', jackpot: '#ff2e88', respin: '#8e44ad', revive: '#f5f0dc', bless: '#f7d774' };
 
 export const TILES = {
   // ---------- Roue de départ ----------
@@ -192,7 +192,8 @@ export function sanitizeWheel(wheel, inventory = null, classId = null) {
   const start = classId ? classStarterWheel(classId) : STARTER_WHEEL;
   for (let i = 0; i < WHEEL_SIZE; i++) {
     const want = i < list.length ? list[i] : start[i];
-    let id = tileAllowed(want, classId) ? want : 't_rate';
+    // les tuiles « du run » (malédiction, sorts appris en bibliothèque…) restent dans la roue du run, jamais dans le salon
+    let id = tileAllowed(want, classId) && (!inventory || !TILES[want]?.runOnly) ? want : !inventory && TILES[want]?.runOnly ? want : 't_rate';
     if (left) { if ((left[id] || 0) > 0) left[id] -= 1; else id = 't_rate'; }
     out.push(id);
   }
@@ -226,6 +227,7 @@ export function tileValue(id, stats = {}) {
     case 'guard': return 4 + (t.base || 0) * 0.6 + (t.chill || 0) * 1.5;
     case 'poison': return t.base * 2.5;
     case 'gold': return 3;
+    case 'curse': return -3;
     case 'jackpot': return 14;
     case 'respin': return 9;
     case 'bless': return 3;

@@ -93,7 +93,7 @@ import { EVENTS } from '../src/data/events.js';
 import { CONSUMABLES } from '../src/data/run.js';
 import { CLASSES } from '../src/data/classes.js';
 
-const EFFECT_KEYS = new Set(['text', 'damage', 'damageAll', 'heal', 'gold', 'loot', 'lootBoost', 'xp', 'poison', 'poisonAll', 'bless',
+const EFFECT_KEYS = new Set(['sacrifice', 'relic', 'upgrade', 'study', 'studyBoost', 'purge', 'curseTile', 'text', 'damage', 'damageAll', 'heal', 'gold', 'loot', 'lootBoost', 'xp', 'poison', 'poisonAll', 'bless',
   'item', 'maxHp', 'refreshSkills', 'flag', 'unflag', 'curse', 'cleanse', 'reveal', 'next', 'cure', 'companion', 'companionBoost']);
 
 test('contenu des événements cohérent', () => {
@@ -502,4 +502,37 @@ test('tenues du mage : déblocage par exploits, tenue de départ par défaut, pa
     assert.equal(w.rim.length, 4);
   }
   assert.deepEqual(skinWheel('inconnu'), SKINS[DEFAULT_SKIN].wheel);
+});
+
+test('runs variées : pactes, talents, reliques, forge, malédictions, bibliothèque', async () => {
+  const { RELICS } = await import('../src/data/relics.js');
+  const { TILES } = await import('../src/data/wheel.js');
+  const P = { a: { name: 'A', classId: 'mage', equipped: [], talents: { su1: true, fo1: true, fo2: true, fo3: true, pu1: true, pu2: true } } };
+  // pacte maudit : 2 malédictions dans la roue ; talents : PV, or, relique, amélioration
+  const base = createGame('pacte', 1, { a: { name: 'A', classId: 'mage', equipped: [] } });
+  const g = createGame('pacte', 1, P, { pacts: ['p_maudit', 'p_vigueur'] });
+  assert.equal(g.party.a.wheel.filter((id) => id === 't_maudit').length, 2, 'deux malédictions');
+  assert.equal(g.party.a.maxHp, base.party.a.maxHp + 3, 'Robustesse : +3 PV');
+  assert.equal(g.gold, 15, 'Bourse garnie');
+  assert.equal(g.relics.length, 1, 'Héritage : une relique');
+  assert.ok(g.party.a.wheel.some((id) => id.endsWith('+')), 'une tuile de départ améliorée');
+  assert.ok(RELICS[g.relics[0]]);
+  // effets d'événement : forge, bibliothèque, purification, relique
+  const fake = (type, eventId, choiceId) => {
+    const h = createGame('ev', 1, P, { pacts: ['p_maudit'] });
+    const n = h.map.floors[0][0];
+    n.room = { type, eventId, shape: { w: 10, d: 10, pillars: 0, torches: 2 } };
+    const in1 = resolveChoice(h, P, `go:${n.id}`, 'ev');
+    return { before: in1, after: resolveChoice(in1, P, choiceId, 'ev') };
+  };
+  let { before, after } = fake('forge', 'forge_abandonnee', 'forge_seul');
+  const ups = (w) => w.join('').split('+').length - 1; // niveaux d'amélioration cumulés
+  assert.equal(ups(after.party.a.wheel), ups(before.party.a.wheel) + 1, 'la forge améliore un sort');
+  ({ before, after } = fake('library', 'bibliotheque_engloutie', 'purifier_b'));
+  assert.equal(after.party.a.wheel.filter((id) => id === 't_maudit').length, 0, 'purification');
+  ({ before, after } = fake('altar', 'autel_sang', 'sacrifier'));
+  assert.equal(after.relics.length, before.relics.length + 1, 'l’autel donne une relique');
+  assert.ok(after.party.a.hp < before.party.a.hp, 'contre des PV');
+  ({ before, after } = fake('library', 'bibliotheque_engloutie', 'etudier'));
+  assert.ok(after.party.a.wheel.filter((id) => TILES[id]?.school).length > before.party.a.wheel.filter((id) => TILES[id]?.school).length, 'de nouveaux sorts');
 });

@@ -41,6 +41,8 @@ export const MAGE_TILES = {
   t_tempete: { name: 'Tempête', icon: '⛈️', rarity: 'legendaire', tier: 3, kind: 'dmg', stat: 'int', base: 4, hits: 3, school: 'foudre', chain: 1 },
   t_hiver: { name: 'Hiver éternel', icon: '❄️', rarity: 'legendaire', tier: 3, kind: 'dmg', stat: 'int', base: 6, mult: 2, school: 'givre', aoe: 1, freeze: true, chill: 2 },
   t_trou_noir: { name: 'Trou noir', icon: '🌌', rarity: 'legendaire', tier: 4, kind: 'dmg', stat: 'int', base: 16, mult: 3, school: 'arcane' },
+  // ---------- Malédiction (pactes, certains événements) : seulement pendant le run ----------
+  t_maudit: { name: 'Malédiction', icon: '🕸️', rarity: 'commun', tier: 9, kind: 'curse', base: 2, runOnly: true, text: 'Le lanceur perd 2 PV (sans en mourir)' },
   t_jackpot: { name: 'Jackpot', icon: '💎', rarity: 'legendaire', tier: 2, kind: 'jackpot', school: 'arcane', text: 'Un lancer de plus et double tout le résultat (2 Jackpots : ×4, puis ×8…)' },
 };
 

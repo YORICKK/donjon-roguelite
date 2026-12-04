@@ -3,6 +3,7 @@ import { CLASSES, STAT_LABELS } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
 import { TILES, ULT_WHEELS, sanitizeWheel, tileColor } from '../data/wheel.js';
 import { skinWheel } from '../data/skins.js';
+import { RELICS, PACTS } from '../data/relics.js';
 import { wheelSvg } from './wheel.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { ENEMIES, ROOM_TYPE_LABELS, INTENTS } from '../data/events.js';
@@ -147,7 +148,7 @@ export function renderGame(app, L) {
       <div class="status">
         <div class="panel levelbox">
           <div class="lv">${esc(level.name)}${level.endless ? ` <span class="muted small">(${esc(level.biome)})</span>` : ''}</div>
-          <div class="runstats"><span title="Or du groupe">💰 ${g.gold || 0}</span><span title="Niveau du groupe">⭐ ${g.plevel}</span>${g.cursed ? '<span title="Maudits : −1 à tous les jets">💀</span>' : ''}${g.flags?.allie ? '<span title="Un allié vous attend au boss">🤝</span>' : ''}${g.flags?.faveur ? '<span title="Faveur de la déesse">🌟</span>' : ''}${g.revealed ? '<span title="Carte révélée">🗺️</span>' : ''}${bag ? `<span class="bag" title="Sac du groupe">${bag}</span>` : ''}</div>
+          <div class="runstats"><span title="Or du groupe">💰 ${g.gold || 0}</span>${(g.relics || []).map((id) => RELICS[id] ? `<span class="relic" data-action="info" data-text="${esc(`${RELICS[id].icon} ${RELICS[id].name} : ${RELICS[id].desc}`)}" title="${esc(RELICS[id].name)} — ${esc(RELICS[id].desc)}">${RELICS[id].icon}</span>` : '').join('')}${(g.pacts || []).map((id) => PACTS[id] ? `<span class="relic pact-ico" data-action="info" data-text="${esc(`${PACTS[id].icon} ${PACTS[id].name} : ${PACTS[id].desc}`)}">${PACTS[id].icon}</span>` : '').join('')}<span title="Niveau du groupe">⭐ ${g.plevel}</span>${g.cursed ? '<span title="Maudits : −1 à tous les jets">💀</span>' : ''}${g.flags?.allie ? '<span title="Un allié vous attend au boss">🤝</span>' : ''}${g.flags?.faveur ? '<span title="Faveur de la déesse">🌟</span>' : ''}${g.revealed ? '<span title="Carte révélée">🗺️</span>' : ''}${bag ? `<span class="bag" title="Sac du groupe">${bag}</span>` : ''}</div>
           <div class="xp" title="Expérience : ${g.xp || 0}${nextXp ? ` / ${nextXp}` : ''}"><div style="width:${xpPct}%"></div></div>
           <div class="loot">🎒 ${(g.loot || []).map((id) => ITEMS[id].icon).join(' ') || 'aucun butin'}</div>
         </div>
