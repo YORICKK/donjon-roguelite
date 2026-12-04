@@ -1,10 +1,11 @@
 // Mode auto : choisit pour le joueur le choix le plus probable / le plus rentable.
 // Même politique que le bot du simulateur d'équilibrage (tools/simulate.mjs), donc mesurée sur des milliers de runs.
 //   chooseVote(g, players, choices) -> id du choix (porte, action de combat, option d'événement, achat…)
-//   pickBoon(classId, offer)        -> bonus de montée de niveau ; pour le Miroir (copie), la 1re tuile = la plus forte
+//   pickBoon(classId, offer)        -> bonus de montée de niveau ; pour le Miroir (copie), l'ulti s'il est proposé, sinon la tuile la plus forte
 import { nextNodes, shownType, getEvent, previewChoice } from './engine.js';
 import { ENEMIES } from '../data/events.js';
 import { MAIN_STAT } from '../data/heroes.js';
+import { TILES } from '../data/wheel.js';
 
 function hpRatio(g) {
   const alive = Object.values(g.party).filter((m) => m.alive);
@@ -99,6 +100,9 @@ export function chooseVote(g, players, choices) {
 
 export function pickBoon(classId, offer) {
   offer = Object.values(offer || {});
+  // Copie d'une tuile : toujours l'ulti (une 2e case d'ulti vaut plus que n'importe quel sort)
+  const ult = offer.find((id) => TILES[id]?.ult);
+  if (ult) return ult;
   const prio = [MAIN_STAT[classId] === 'for' ? 'force' : MAIN_STAT[classId] === 'int' ? 'intellect' : MAIN_STAT[classId] === 'dex' ? 'agilite' : 'sagesse',
     'vigueur', 'chance', 'tranchant', 'second_souffle', 'force', 'agilite', 'intellect', 'sagesse'];
   return prio.find((b) => offer.includes(b)) || offer[0];

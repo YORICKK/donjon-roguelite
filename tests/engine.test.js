@@ -644,3 +644,14 @@ test('Maître du donjon : assaut déterministe, sorts rejouables, partie complè
   assert.equal(D.unlockState({ souls: 99 }, 'tier3'), 'locked');
   assert.equal(D.unlockState({ souls: 99, unlocks: { tier2: true } }, 'tier3'), 'buyable');
 });
+
+test('Copie de tuile : l’ulti est toujours proposé et le mode auto le choisit', async () => {
+  const { copyOffers } = await import('../src/core/engine.js');
+  const { pickBoon } = await import('../src/core/autoplay.js');
+  const { TILES } = await import('../src/data/wheel.js');
+  const strong = Object.keys(TILES).filter((id) => !TILES[id].ult && TILES[id].kind !== 'miss' && !TILES[id].curse).slice(0, 11);
+  const m = { wheel: [...strong, 'ult_mage'] };
+  const offer = copyOffers(m);
+  assert.ok(offer.includes('ult_mage'), 'ulti absent de l’offre');
+  assert.equal(pickBoon('mage', offer), 'ult_mage');
+});

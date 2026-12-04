@@ -1340,11 +1340,11 @@ export function finishLevelUp(gameIn, seed = '') {
 // ---------- Mode infini : copier une tuile (valable seulement pendant le run) ----------
 export const COPY_OFFERS = 4;
 
-/** Tuiles de la roue du héros qu'il peut copier : les plus fortes, sans doublon ni « Raté ». */
+/** Tuiles de la roue du héros qu'il peut copier : l'ulti toujours en tête, puis les plus fortes, sans doublon ni « Raté ». */
 export function copyOffers(m) {
   const wheel = Object.values(m.wheel || {});
   const ids = [...new Set(wheel)].filter((id) => TILES[id] && TILES[id].kind !== 'miss');
-  return ids.sort((a, b) => tileValue(b) - tileValue(a)).slice(0, COPY_OFFERS);
+  return ids.sort((a, b) => (TILES[b].ult ? 1 : 0) - (TILES[a].ult ? 1 : 0) || tileValue(b) - tileValue(a)).slice(0, COPY_OFFERS);
 }
 
 /** Case remplacée par une copie : un « Raté » d'abord, sinon la tuile la plus faible (autre que celle copiée). */
