@@ -2,9 +2,15 @@
 import { esc } from '../ui/dom.js';
 import { portrait } from '../ui/common.js';
 import {
-  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, cardIcon, sellValue, SPELLS, HEROES, UNLOCKS, unlockState, NIGHTS, BENCH, MAX_ROOMS, MANA_MAX,
+  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, SPELLS, HEROES, UNLOCKS, unlockState, NIGHTS, BENCH, MAX_ROOMS, MANA_MAX,
 } from './data.js';
 import { canCast, digCost, incomeFor, rerollCost, REPAIR } from './engine.js';
+
+// Vignettes rendues depuis les modèles Blender du jeu (tools/thumbs.mjs -> public/icons/dm)
+const ART_DIR = `${import.meta.env?.BASE_URL ?? '/'}icons/dm/`;
+const UNLOCK_ART = { tier2: 'ogre', tier3: 'chevalier_vide', tier4: 'horreur_astrale', heart1: 'heart', heart2: 'heart', gold1: 'gold', gold2: 'gold', room1: 'ladder', mana1: 'glyphe', shop1: 'coffre' };
+const DIFF_ART = { apprenti: 'rat_geant', maitre: 'ogre', cauchemar: 'demon_lave' };
+const art = (key, cls = '') => `<img class="dm-art ${cls}" src="${ART_DIR}${key}.webp" alt="" draggable="false">`;
 
 const KIND_LABEL = { monster: 'Monstre', trap: 'Piège', object: 'Objet' };
 const stars = (n) => '★'.repeat(n || 1);
@@ -22,7 +28,7 @@ function card(id, { star = 1, act, data = '', price = null, sel = false, poor = 
   const kind = CARD_KIND(id);
   const d = cardDef(id);
   return `<button class="dm-card ${kind} ${sel ? 'sel' : ''} ${poor ? 'poor' : ''}" data-act="${act}" ${data}>
-    <span class="ic">${cardIcon(id)}</span>
+    ${art(id, 'ic')}
     <span class="nm">${esc(d.name)}</span>
     ${price !== null ? `<span class="pr">💰${price}</span>` : `<span class="sr">${stars(star)}</span>`}
   </button>`;
@@ -61,7 +67,7 @@ export function renderDiff(st) {
   <div class="dm-modal"><div class="panel ornate dm-diff">
     <h2>Choisissez la difficulté</h2>
     <div class="dm-diff-list">${Object.entries(DIFFS).map(([id, d]) => `<button class="${id === cur ? 'primary' : ''}" data-act="diff" data-id="${id}">
-      <span class="ic">${d.icon}</span><b>${esc(d.name)}</b><span class="small">${esc(d.desc)}</span><span class="small muted">Âmes ×${d.souls}</span></button>`).join('')}</div>
+      ${art(DIFF_ART[id] || id, 'ic')}<b>${esc(d.name)}</b><span class="small">${esc(d.desc)}</span><span class="small muted">Âmes ×${d.souls}</span></button>`).join('')}</div>
     <button class="ghost small" data-act="closeModal">Annuler</button>
   </div></div>`;
 }
@@ -90,7 +96,7 @@ function topBar(st, extra = '') {
   return `
   <div class="dm-top">
     <button class="ghost small" data-act="home" title="Menu du mode">☰</button>
-    <span class="chip night">🌙 Nuit <b>${run.night}</b>/${NIGHTS}${run.diff && run.diff !== 'maitre' ? ` · ${DIFFS[run.diff].icon}` : ''}</span>
+    <span class="chip night">🌙 Nuit <b>${run.night}</b>/${NIGHTS}${run.diff && run.diff !== 'maitre' ? ` · ${art(DIFF_ART[run.diff], 'inl')}` : ''}</span>
     <span class="chip gold">💰 <b>${run.gold}</b></span>
     <span class="chip heart ${run.heart.hp < run.heart.max * 0.35 ? 'low' : ''}">❤️ <b>${Math.ceil(run.heart.hp)}</b>/${run.heart.max}</span>
     ${extra}
@@ -114,7 +120,7 @@ function selectionInfo(st) {
   const d = cardDef(c.id);
   const kind = CARD_KIND(c.id);
   return `<div class="dm-info">
-    <b>${cardIcon(c.id)} ${esc(d.name)} <span class="sr">${stars(c.star)}</span></b>
+    <b>${art(c.id, 'inl')} ${esc(d.name)} <span class="sr">${stars(c.star)}</span></b>
     <span class="small muted">${KIND_LABEL[kind]}${kind === 'monster' ? ` · ${statsLine(c.id, c.star)}` : ''}</span>
     <span class="small">${esc(d.desc)}</span>
     <span class="row-btns">
@@ -159,7 +165,7 @@ export function renderAssault(st) {
   const spells = raid ? '' : s.spells.map((id) => {
     const sp = SPELLS[id];
     return `<button class="dm-spell" data-act="cast" data-id="${id}" ${canCast(s, id) ? '' : 'disabled'} title="${esc(sp.desc)}">
-      <span class="ic">${sp.icon}</span><span class="nm">${esc(sp.name)}</span><span class="mn">🔷${sp.mana}</span></button>`;
+      ${art(`sp_${id}`, 'ic')}<span class="nm">${esc(sp.name)}</span><span class="mn">🔷${sp.mana}</span></button>`;
   }).join('');
   const title = st.mode === 'raid' ? `🗡️ Raid sur « ${esc(st.raidTarget?.name || '?')} »` : st.mode === 'report' ? `🛡️ Raid de ${esc(st.report?.attackerName || '?')}` : `🌙 Nuit ${st.run.night}/${NIGHTS}`;
   return `
@@ -236,7 +242,7 @@ export function renderUnlocks(st) {
   const list = Object.entries(UNLOCKS).map(([id, u]) => {
     const state = unlockState(meta, id);
     return `<button class="dm-unlock ${state}" data-act="buyUnlock" data-id="${id}">
-      <span class="ic">${u.icon}</span>
+      ${art(UNLOCK_ART[id] || id, 'ic')}
       <span><b>${esc(u.name)}</b><br><span class="small muted">${esc(u.desc)}</span></span>
       <span class="cost">${state === 'owned' ? '✅' : state === 'locked' ? `🔒 ${esc(UNLOCKS[u.req].name)}` : `👻 ${u.cost}`}</span>
     </button>`;
