@@ -19,7 +19,7 @@ for (const channel of ['msedge', 'chrome']) {
 if (!browser) throw new Error('Ni Edge ni Chrome trouvés pour le test.');
 
 const errors = [];
-const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true }); // téléphone en paysage
 let failed = false;
 
 async function openPage(name) {
@@ -37,8 +37,12 @@ const click = (page, sel) => page.locator(sel).first().click();
 
 /** Choisit une classe puis traverse roue et équipement jusqu'au bouton de lancement (ou « Prêt »). */
 async function setupHero(page, classId) {
-  await click(page, `[data-action="class"][data-id="${classId}"]`);
-  await click(page, '[data-action="nextStep"]'); // → roue
+  await page.waitForSelector('.wheel-editor, [data-action="class"]');
+  // refonte : une seule classe jouable, le salon commence directement à la roue
+  if (await page.locator(`[data-action="class"][data-id="${classId}"]`).count()) {
+    await click(page, `[data-action="class"][data-id="${classId}"]`);
+    await click(page, '[data-action="nextStep"]'); // → roue
+  }
   await page.waitForSelector('.wheel-editor');
   await click(page, '[data-action="autoWheel"]');
   await click(page, '[data-action="nextStep"]'); // → équipement
@@ -50,7 +54,7 @@ async function playRooms(page, rooms) {
   let seen = 0;
   for (let i = 0; i < 200 && seen < rooms; i++) {
     if (await page.locator('.over-title').count()) return 'over';
-    const vote = page.locator('[data-action="vote"]:not([disabled])').first();
+    const vote = page.locator('button[data-action="vote"]:not([disabled])').first();
     if (await vote.count()) {
       const path = (await vote.getAttribute('data-id'))?.startsWith('go:');
       await vote.click();
@@ -81,7 +85,7 @@ await step('Campagne solo : salon → classe → roue → équipement → lancem
   await click(solo, '[data-action="solo"]');
   await setupHero(solo, 'guerrier');
   await click(solo, '[data-action="start"]');
-  await solo.waitForSelector('.lv', { timeout: 5000 });
+  await solo.waitForSelector('.lv', { state: 'attached', timeout: 5000 });
 });
 
 await step('Campagne solo : traverser 2 salles', async () => {
@@ -130,7 +134,7 @@ await step('Multijoueur à 2 onglets : créer, rejoindre, prêts, lancer', async
   const guest = await openPage('Invite');
   await guest.fill('input[name="code"]', code);
   await guest.press('input[name="code"]', 'Enter');
-  await guest.waitForSelector('[data-action="class"]');
+  await guest.waitForSelector('.wheel-editor, [data-action="class"]');
   await setupHero(host, 'clerc');
   await setupHero(guest, 'voleur');
   await click(guest, '[data-action="ready"]');
@@ -146,11 +150,11 @@ await step('Multijoueur à 2 onglets : créer, rejoindre, prêts, lancer', async
   }, code);
   await host.waitForTimeout(300);
   await click(host, '[data-action="start"]');
-  await guest.waitForSelector('.lv', { timeout: 5000 });
+  await guest.waitForSelector('.lv', { state: 'attached', timeout: 5000 });
   if (await host.locator('.result-ko').count()) throw new Error('l’hôte démarre la partie mort');
   // l'invité vote, l'hôte aussi : la partie doit avancer chez les deux
-  await click(guest, '[data-action="vote"]:not([disabled])');
-  await click(host, '[data-action="vote"]:not([disabled])');
+  await click(guest, 'button[data-action="vote"]:not([disabled])');
+  await click(host, 'button[data-action="vote"]:not([disabled])');
   await guest.waitForFunction(() => !document.querySelector('[data-action="vote"][data-id^="go:"]'), null, { timeout: 8000 });
 });
 

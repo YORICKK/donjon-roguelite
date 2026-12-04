@@ -27,10 +27,13 @@ export function renderName(app, pendingRoom) {
 export function renderMenu(app) {
   const inv = Object.values(app.profile.inventory || {}).reduce((a, b) => a + b, 0);
   return `
-  <div class="screen"><div class="panel ornate menu">
+  <div class="screen"><div class="panel ornate menu menu-cols">
+    <div class="menu-head">
     ${strip()}
     <h1>Donjon<br>Roguelite</h1>
     <p>Bienvenue, <b>${esc(app.name)}</b><br><span class="muted small">${app.profile.runs || 0} runs · ${app.profile.wins || 0} victoires · niveau ${app.profile.unlockedLevel || 1} débloqué</span></p>
+    </div>
+    <div class="menu-actions">
     <button class="primary endless-btn" data-action="endless">♾️ Mode infini<br><span class="small">Des étages sans fin${app.profile.bestDepth ? ` · record : étage ${app.profile.bestDepth}` : ''}</span></button>
     <button data-action="solo">⚔️ Campagne solo</button>
     <button data-action="create">👥 Créer un salon</button>
@@ -43,6 +46,7 @@ export function renderMenu(app) {
     ${accountBlock(app, 'menu')}
     <button class="ghost small" data-action="logout">Changer de pseudo</button>
     ${online ? '' : '<p class="muted small">Mode local : le multijoueur marche entre onglets de ce navigateur.</p>'}
+    </div>
   </div></div>`;
 }
 

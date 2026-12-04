@@ -58,7 +58,9 @@ function renderMap(g) {
   return `<div class="map">${floors.map((f) => `<div class="map-floor">${Object.values(f).map((n) => {
     const cls = n.id === g.nodeId ? 'cur' : visited.has(n.id) ? 'done' : reachable.has(n.id) ? 'next' : '';
     const t = NODE_TYPES[shownType(g, n)];
-    return `<span class="map-node ${cls}" title="${esc(t.label)}">${t.icon}</span>`;
+    // les salles atteignables se choisissent directement sur la carte (même vote que les boutons)
+    const vote = cls === 'next' && g.phase === 'path' ? ` role="button" data-action="vote" data-id="go:${n.id}"` : '';
+    return `<span class="map-node ${cls}" title="${esc(t.label)}"${vote}>${t.icon}</span>`;
   }).join('')}</div>`).join('<span class="map-link">›</span>')}</div>`;
 }
 

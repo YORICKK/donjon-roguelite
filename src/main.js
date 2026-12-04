@@ -1,7 +1,7 @@
 // Contrôleur de l'application : écrans, salon, boucle de l'hôte, sauvegarde du butin.
 import { MAX_EQUIPPED } from './data/items.js';
 import { heroLevel } from './data/heroes.js';
-import { WHEEL_SIZE, TILES, ownedTiles, autoWheel, classStarterWheel } from './data/wheel.js';
+import { WHEEL_SIZE, TILES, ownedTiles, autoWheel, classStarterWheel, ULT_WHEELS } from './data/wheel.js';
 import { animateWheels, settleWheels, spinsDuration, ultTiming } from './ui/wheel.js';
 import { LEVELS, getLevel, isEndless, ENDLESS_BASE, ENDLESS_START } from './data/levels.js';
 import { Rng, randomSeed } from './core/rng.js';
@@ -10,7 +10,10 @@ import {
   VOTE_SECONDS, PICK_SECONDS,
 } from './core/engine.js';
 import { profiles, multiLobbies, soloLobbies, leaderboard, makeCode, emptyProfile, mergeProfiles } from './net/index.js';
-import { createDungeonScene } from './scene/dungeon.js';
+import { createBattleScene } from './scene/battle.js';
+import { ENEMIES, INTENTS } from './data/events.js';
+import { STATUS } from './data/run.js';
+import { esc } from './ui/dom.js';
 import { toast } from './ui/dom.js';
 import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel } from './ui/views.js';
 import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
@@ -19,7 +22,7 @@ import { chooseVote, pickBoon } from './core/autoplay.js';
 
 const RESULT_AUTO_MS = 9000;
 const ui = document.getElementById('ui');
-const scene = createDungeonScene(document.getElementById('scene'));
+const scene = createBattleScene(document.getElementById('scene'), document.getElementById('hud'));
 scene.build(generateDungeon('menu', 1), getLevel(1));
 if (import.meta.env.DEV) window.__scene = scene; // débogage uniquement (absent du build)
 
@@ -184,6 +187,37 @@ function enemyView(g) {
   };
 }
 
+/** Données de la couche HTML de la scène : PV, statuts et intentions au-dessus de chaque combattant. */
+function hudData(g, players) {
+  const allies = Object.entries(g.party).map(([uid, m]) => ({
+    uid,
+    name: esc(players[uid]?.name || '?'),
+    hp: m.alive ? m.hp : 0,
+    maxHp: m.maxHp,
+    tags: [
+      m.poison > 0 && { icon: STATUS.poison.icon, n: m.poison, title: STATUS.poison.label },
+      g.blessed > 0 && m.alive && { icon: STATUS.blessed.icon, n: g.blessed, title: STATUS.blessed.label },
+    ].filter(Boolean),
+  }));
+  const fighting = g.enemy && isFightRoom(g);
+  const units = fighting ? [g.enemy, ...Object.values(g.pack || {}).filter((m) => m !== g.enemy && m.slot !== g.enemy.slot)] : [];
+  const enemies = units.filter(Boolean).map((u) => {
+    const e = ENEMIES[u.id] || {};
+    const it = INTENTS[u.intent] || INTENTS.attack;
+    return {
+      slot: u.slot ?? -1,
+      name: esc(e.name || '?'),
+      hp: Math.max(0, u.hp),
+      maxHp: u.maxHp,
+      target: u === g.enemy,
+      intent: u.hp > 0 && g.phase === 'vote' ? { icon: it.icon, title: it.label } : null,
+      tags: [u.poison > 0 && { icon: '🧪', n: u.poison, title: 'Empoisonné' }, u.rage > 0 && { icon: '😡', n: u.rage, title: 'Rage' }].filter(Boolean),
+    };
+  });
+  return { allies, enemies };
+}
+const isFightRoom = (g) => !!g.rooms[g.roomIndex]?.enemyId;
+
 function reactScene(g) {
   const ev = enemyView(g);
   const r = g.lastResult;
@@ -192,7 +226,14 @@ function reactScene(g) {
   const champ = players[r.championUid];
   const hurt = r.hurt || [];
   if (hurt.includes(app.uid)) buzz([60, 40, 120]);
-  scene.playResult({
+  // Sorts lancés par chaque héros : les cases tirées sur sa roue, puis sur sa roue d'ulti
+  const casts = Object.values(r.spins || {}).map((s) => {
+    const wheel = Object.values(g.party[s.uid]?.wheel || {});
+    const ults = Object.values(s.ults || {}).flatMap((u) => Object.values(u.picks || {}).map((i) => ULT_WHEELS[u.wheel]?.wheel[i]));
+    return { uid: s.uid, spells: [...Object.values(s.picks || {}).map((i) => wheel[i]), ...ults].filter(Boolean) };
+  });
+  const dur = scene.playResult({
+    casts,
     championUid: r.championUid,
     anim: actionFor(r, champ ? CLASSES[champ.classId]?.skill.id : null),
     skillId: r.choiceId?.startsWith('skill:') && champ ? CLASSES[champ.classId]?.skill.id : null,
@@ -209,6 +250,8 @@ function reactScene(g) {
     chestOpen: room.type === 'chest' && r.lines.some((l) => l.startsWith('🎁')),
   });
   if (g.outcome === 'victory') setTimeout(() => scene.cheer(), 2200);
+  // les barres de PV se mettent à jour quand les coups portent
+  setTimeout(() => { const g2 = app.lobby?.game; if (g2) scene.setHud(hudData(g2, app.lobby.players || {})); }, Math.max(300, (dur || 0) - 700));
 }
 
 function tickCountdown() {
@@ -287,7 +330,12 @@ function syncScene() {
       const ev = enemyView(g);
       scene.setRoomState({ packDead: ev.packDead, targetSlot: ev.targetSlot, enemyDead: ev.leaderDead, ...(ev.hpFrac !== null ? { enemyHpFrac: ev.hpFrac } : {}) });
     }
+    // Pendant l'animation des roues, les PV affichés restent ceux d'avant le tour
+    const spinKey = `${L.seed}|${g.roomIndex}|${g.round}`;
+    const pending = g.lastResult?.spins && app.animatedResult !== spinKey; // roues pas encore animées
+    if (!app.spinning && !pending) scene.setHud(hudData(g, L.players || {}));
   } else {
+    scene.setHud(null);
     if (app.builtSeed !== 'menu') {
       scene.build(generateDungeon('menu', L?.levelId || 1), getLevel(L?.levelId || 1));
       app.builtSeed = 'menu';
@@ -350,7 +398,7 @@ async function enterLobby(api, code, create, levelId = null) {
   app.waLink = `https://wa.me/?text=${encodeURIComponent(inviteText())}`;
   app.lobby = null;
   app.lobbySig = null;
-  app.lobbyStep = 'class';
+  app.lobbyStep = ACTIVE_CLASSES.length === 1 ? 'wheel' : 'class';
   app.screen = 'lobby';
   render();
   // une seule classe jouable : on la donne d'office (avec sa roue et son niveau)
