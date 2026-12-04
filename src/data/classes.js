@@ -34,4 +34,8 @@ export const CLASSES = {
   },
 };
 
+/** Classes jouables pour l'instant (refonte : le Mage seul ; les autres reviendront). */
+export const ACTIVE_CLASSES = ['mage'];
+export const playableClasses = () => ACTIVE_CLASSES.map((id) => CLASSES[id]);
+
 export const STAT_LABELS = { for: 'FOR', dex: 'DEX', int: 'INT', sag: 'SAG' };

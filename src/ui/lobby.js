@@ -1,5 +1,5 @@
 // Salon : choix de la classe, éditeur de roue, équipement et compagnon.
-import { CLASSES } from '../data/classes.js';
+import { CLASSES, ACTIVE_CLASSES, playableClasses } from '../data/classes.js';
 import { ITEMS, RARITY, MAX_EQUIPPED, isGear } from '../data/items.js';
 import { TILES, WHEEL_SIZE, TILE_GROUPS, ownedTiles, tileColor, tileGroup, tileValue } from '../data/wheel.js';
 import { wheelSvg } from './wheel.js';
@@ -24,7 +24,10 @@ export function renderLobby(app, L) {
   const preview = me.classId ? computeCharacter(me.classId, equipped, [], me.companion || null, me.heroLevel || 1) : null;
   const canShare = typeof navigator.share === 'function';
   // Deux pages : 1) classe, 2) équipement + compagnon (retour forcé à la 1re si aucune classe)
-  const step = me.classId && ['wheel', 'gear'].includes(app.lobbyStep) ? app.lobbyStep : 'class';
+  // une seule classe jouable (refonte Mage) : pas d'étape « classe », on arrive directement sur la roue
+  const oneClass = ACTIVE_CLASSES.length === 1;
+  let step = me.classId && ['wheel', 'gear'].includes(app.lobbyStep) ? app.lobbyStep : 'class';
+  if (oneClass && me.classId && step === 'class') step = 'wheel';
 
   return `
   <div class="screen lobby-screen"><div class="panel ornate wide">
@@ -65,14 +68,14 @@ export function renderLobby(app, L) {
       </section>
       <section>
         <div class="steps">
-          <span class="${step === 'class' ? 'on' : 'done'}">1. Classe</span>
-          <span class="${step === 'wheel' ? 'on' : step === 'gear' ? 'done' : ''}">2. Roue</span>
-          <span class="${step === 'gear' ? 'on' : ''}">3. Équipement</span>
+          ${oneClass ? '' : `<span class="${step === 'class' ? 'on' : 'done'}">1. Classe</span>`}
+          <span class="${step === 'wheel' ? 'on' : step === 'gear' ? 'done' : ''}">${oneClass ? 1 : 2}. Roue</span>
+          <span class="${step === 'gear' ? 'on' : ''}">${oneClass ? 2 : 3}. Équipement</span>
         </div>
         ${step === 'class' ? `
         <h3>Votre classe</h3>
         <div class="class-grid">
-          ${Object.values(CLASSES).map((c) => `
+          ${playableClasses().map((c) => `
             <button class="class-card ${me.classId === c.id ? 'selected' : ''}" style="--cc:${c.color}" data-action="class" data-id="${c.id}" ${me.ready && !app.solo ? 'disabled' : ''}>
               ${portrait(c.id, 'lg')}
               <span>
@@ -153,7 +156,7 @@ function wheelEditor(app, me) {
       </div>
     </div>
     <div class="action-bar sticky">
-      <button data-action="prevStep" ${locked}>◀ Classe</button>
+      ${ACTIVE_CLASSES.length > 1 ? `<button data-action="prevStep" ${locked}>◀ Classe</button>` : ''}
       <button class="primary grow" data-action="nextStep">Suivant : équipement ▶</button>
       <button class="ghost" data-action="leave">Quitter</button>
     </div>`;

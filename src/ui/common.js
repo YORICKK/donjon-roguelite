@@ -1,5 +1,5 @@
 // Petits éléments partagés par les écrans : portraits, barres de PV, objets, tuiles, compte.
-import { CLASSES, STAT_LABELS } from '../data/classes.js';
+import { CLASSES, STAT_LABELS, ACTIVE_CLASSES } from '../data/classes.js';
 import { ITEMS, RARITY, describeBonus } from '../data/items.js';
 import { TILES, WHEEL_SIZE, sanitizeWheel, tileColor } from '../data/wheel.js';
 import { HERO_MAX, heroProgress, perkLabel } from '../data/heroes.js';
@@ -49,7 +49,7 @@ export function accountBlock(app, where) {
     <p class="muted small">${where === 'menu' ? 'Vous jouez en invité : connectez Google pour retrouver vos objets sur tous vos appareils.' : 'Ou entrez un pseudo pour jouer en invité.'}</p>`;
 }
 
-export const strip = () => `<div class="heroes-strip">${Object.keys(CLASSES).map((c) => `<img src="${portraitUrl(c)}" alt="" style="${pfilter(c)}" />`).join('')}</div>`;
+export const strip = () => `<div class="heroes-strip">${ACTIVE_CLASSES.map((c) => `<img src="${portraitUrl(c)}" alt="" style="${pfilter(c)}" />`).join('')}</div>`;
 
 // ---------- Niveau de héros (permanent, par classe) ----------
 export function heroBar(app, classId, compact = false) {

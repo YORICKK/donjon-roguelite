@@ -13,7 +13,7 @@ import { profiles, multiLobbies, soloLobbies, leaderboard, makeCode, emptyProfil
 import { createDungeonScene } from './scene/dungeon.js';
 import { toast } from './ui/dom.js';
 import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel } from './ui/views.js';
-import { CLASSES } from './data/classes.js';
+import { CLASSES, ACTIVE_CLASSES } from './data/classes.js';
 import { actionFor } from './scene/anim.js';
 import { chooseVote, pickBoon } from './core/autoplay.js';
 
@@ -353,7 +353,10 @@ async function enterLobby(api, code, create, levelId = null) {
   app.lobbyStep = 'class';
   app.screen = 'lobby';
   render();
-  const player = { name: app.name, joinedAt: Date.now(), online: true, classId: null, ready: false, equipped: [] };
+  // une seule classe jouable : on la donne d'office (avec sa roue et son niveau)
+  const only = ACTIVE_CLASSES.length === 1 ? ACTIVE_CLASSES[0] : null;
+  const hero = only ? { classId: only, heroLevel: heroLevel(app.profile.heroXp?.[only] || 0), wheel: currentWheel(app, only) } : { classId: null };
+  const player = { name: app.name, joinedAt: Date.now(), online: true, ready: false, equipped: [], ...hero };
   if (create) {
     await api.create(code, {
       hostUid: app.uid, status: 'lobby', levelId: levelId || Math.min(app.profile.unlockedLevel || 1, LEVELS.length), seed: randomSeed(),
@@ -361,7 +364,8 @@ async function enterLobby(api, code, create, levelId = null) {
     });
   } else {
     if (!(await api.exists(code))) { toast('Salon introuvable.'); app.screen = 'menu'; render(); return; }
-    await api.update(code, { [`players/${app.uid}/name`]: app.name, [`players/${app.uid}/joinedAt`]: Date.now() });
+    const heroPatch = Object.fromEntries(Object.entries(hero).map(([k, v]) => [`players/${app.uid}/${k}`, v]));
+    await api.update(code, { [`players/${app.uid}/name`]: app.name, [`players/${app.uid}/joinedAt`]: Date.now(), ...(only ? heroPatch : {}) });
   }
   if (!app.solo) history.replaceState(null, '', `?room=${code}`);
   app.unpresence = api.setupPresence(code, app.uid);
@@ -636,6 +640,18 @@ const actions = {
   },
   leave() { leaveLobby(); },
 };
+
+// Mobile : le jeu se joue en paysage. Au premier toucher, on passe en plein écran et on verrouille
+// l'orientation quand le navigateur le permet (Android) ; sinon l'écran « Tournez votre téléphone » prend le relais.
+const coarse = window.matchMedia('(pointer: coarse)').matches;
+async function lockLandscape() {
+  if (!coarse || document.fullscreenElement) return;
+  try {
+    await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+    await screen.orientation?.lock?.('landscape');
+  } catch { /* non pris en charge (iOS…) : l'écran de rotation suffit */ }
+}
+if (coarse) window.addEventListener('pointerdown', lockLandscape, { once: true });
 
 ui.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');

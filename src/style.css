@@ -381,6 +381,15 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 /* Téléphone en paysage : panneau plus large, choix sur 3 colonnes, texte d'ambiance masqué */
 @media (orientation: landscape) and (max-height: 500px) {
   .sheet { width: min(600px, 64vw); max-height: calc(100% - 50px - var(--safe-t)); padding: 8px 12px; }
+  /* la roue tient en entier dans la hauteur de l'écran, sans faire défiler */
+  .sheet .wheel { width: min(var(--size), calc(100dvh - 150px - var(--safe-t) - var(--safe-b))); }
+  /* combat : roues à gauche, récit du tour et bouton à droite (rien à faire défiler) */
+  .sheet:has(> .spins) { width: min(780px, 92vw); display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-content: start; }
+  .sheet:has(> .spins) > * { grid-column: 1 / -1; }
+  .sheet:has(> .spins) > .spins { grid-column: 1; grid-row: span 2; align-self: start; }
+  .sheet:has(> .spins) > .spins ~ * { grid-column: 2; align-self: start; }
+  .sheet:has(> .spins) .wheel { width: min(var(--size), calc(100dvh - 215px - var(--safe-t) - var(--safe-b))); }
+  .sheet:has(> .spins) .wheel-label { font-size: 0.7rem; }
   .sheet .kicker { font-size: 0.66rem; }
   .sheet h2 { font-size: 1rem; margin: 2px 0; }
   .hp.enemy { height: 6px; }
@@ -524,3 +533,17 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 
 /* Mode auto */
 .auto-btn.on { background: linear-gradient(180deg, #3fae5a, #1f6e33); color: #fff; border-color: #7fe39a; box-shadow: 0 0 10px rgba(80, 220, 120, 0.45); }
+
+/* ===== Paysage uniquement sur mobile : en vertical, on demande de tourner le téléphone ===== */
+#rotate { display: none; }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 900px) {
+  #rotate {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+    position: fixed; inset: 0; z-index: 1000; background: radial-gradient(circle at 50% 40%, #2a1609, #0d0a08 70%); color: var(--text);
+    font-family: var(--font-title, serif); font-size: 1.3rem; padding: 24px;
+  }
+  #rotate .rotate-phone { font-size: 4rem; animation: rotatePhone 2.2s ease-in-out infinite; }
+  #rotate .muted { font-family: inherit; font-size: 0.9rem; }
+  #ui, #toast { visibility: hidden; }
+}
+@keyframes rotatePhone { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }

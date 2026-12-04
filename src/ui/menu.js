@@ -1,5 +1,5 @@
 // Écrans hors partie : pseudo, menu principal, classement du mode infini, inventaire.
-import { CLASSES } from '../data/classes.js';
+import { CLASSES, playableClasses } from '../data/classes.js';
 import { ITEMS, RARITY, MAX_EQUIPPED, isGear } from '../data/items.js';
 import { online } from '../net/index.js';
 import { esc } from './dom.js';
@@ -82,7 +82,7 @@ export function renderInventory(app) {
     <div class="items">${tiles.length ? tiles.map(([id, n]) => tileChip(id, `<span class="chip">×${n}</span>`)).join('') : '<p class="muted">Aucune tuile pour le moment.</p>'}</div>
     <h3 style="margin-top:14px">⭐ Héros</h3>
     <p class="muted small">L’XP gagnée pendant un run, même perdu, reste acquise par la classe jouée et débloque des bonus permanents.</p>
-    <div class="heroes">${Object.values(CLASSES).map((c) => `<div class="hero-row">${portrait(c.id)}<b>${c.name}</b>${heroBar(app, c.id)}</div>`).join('')}</div>
+    <div class="heroes">${playableClasses().map((c) => `<div class="hero-row">${portrait(c.id)}<b>${c.name}</b>${heroBar(app, c.id)}</div>`).join('')}</div>
     <h3 style="margin-top:14px">🐾 Compagnons</h3>
     <p class="muted small">Un compagnon par joueur et par run. On en trouve sur les boss, les élites, chez le marchand… ou en secourant un animal. ✨ 1 fois sur 10, c’est une variante chromatique : si vous avez les deux, choisissez celle qui vous accompagne.</p>
     <div class="items">${pets.length ? pets.map(([id]) => itemChip(id)).join('') : '<p class="muted">Aucun compagnon pour l\u2019instant.</p>'}</div>
