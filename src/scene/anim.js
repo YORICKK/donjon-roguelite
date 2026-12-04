@@ -196,7 +196,7 @@ export class Animator {
   constructor(root) {
     this.root = root;
     const quad = !!root.getObjectByName('body') && !root.getObjectByName('hips');
-    this.defs = quad ? QUADRUPED : HUMANOID;
+    this.defs = { ...(quad ? QUADRUPED : HUMANOID) };
     this.mixer = new THREE.AnimationMixer(root);
     this.actions = {};
     for (const [name, def] of Object.entries(this.defs)) {
@@ -227,6 +227,15 @@ export class Animator {
     if (this.dead || !this.actions[name]) return 0;
     this.fadeTo(name, 0.12);
     return this.defs[name].duration;
+  }
+  /** Ajoute une action unique venue de Blender (ex. cast_feu), jouable avec play(name). */
+  addClip(name, clip) {
+    if (!clip) return;
+    const a = this.mixer.clipAction(clip);
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    this.actions[name] = a;
+    this.defs[name] = { duration: clip.duration, loop: false };
   }
   setBase(name) { // idle ou walk
     if (this.dead || this.base === name) return;

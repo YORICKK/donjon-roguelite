@@ -21,7 +21,9 @@ export async function loadKit(files = MODEL_FILES) {
   const gltfs = await Promise.all(files.map((f) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${f}`)));
   const pieces = {};
   const materials = {};
+  const animations = {}; // actions Blender (sorts animés, gestes de lancer du mage), par nom
   for (const gltf of gltfs) {
+    for (const clip of gltf.animations || []) animations[clip.name] = clip;
     for (const node of [...gltf.scene.children]) {
       node.position.set(0, 0, 0);
       normalizeJointNames(node);
@@ -49,7 +51,22 @@ export async function loadKit(files = MODEL_FILES) {
     gltf.scene.updateMatrixWorld(true);
     skinCharacters(gltf);
   }
-  return { pieces, materials };
+  return { pieces, materials, animations };
+}
+
+/**
+ * Action d'un personnage prise dans un clip qui en anime plusieurs (ex. cast_feu anime hero_mage et ses tenues) :
+ * garde les pistes de `root` (« hero_mage_braise__arm_R… ») et les renomme comme les articulations du clone (« arm_R… »).
+ */
+export function clipFor(clip, root) {
+  if (!clip) return null;
+  const prefix = `${root}__`;
+  const tracks = clip.tracks.filter((t) => t.name.startsWith(prefix)).map((t) => {
+    const c = t.clone();
+    c.name = t.name.slice(prefix.length);
+    return c;
+  });
+  return tracks.length ? new THREE.AnimationClip(`${clip.name}@${root}`, clip.duration, tracks) : null;
 }
 
 // ---------- Fusion des sous-maillages (moins d'appels de dessin, surtout sur mobile) ----------

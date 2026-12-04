@@ -4,7 +4,7 @@
 // (build, goToRoom, setParty, setRoomState, playResult, cheer…) pour que main.js reste simple.
 import * as THREE from 'three';
 import { ENEMIES } from '../data/events.js';
-import { loadKit, tintKit, cloneModel, applyShinyLook, applySkinColors, seeded } from './kit.js';
+import { loadKit, tintKit, cloneModel, applyShinyLook, applySkinColors, clipFor, seeded } from './kit.js';
 import { Animator } from './anim.js';
 import { Fx } from './fx.js';
 import { getTheme } from '../data/themes.js';
@@ -213,6 +213,9 @@ export function createBattleScene(canvas, hudRoot) {
       obj.rotation.y = Math.PI / 2 - 0.25; // de profil, légèrement tourné vers la caméra
       actors.add(obj);
       const anim = new Animator(obj);
+      // gestes de lancer par école (Blender) : ceux de la tenue, sinon ceux du mage de base
+      const root = skinModel ? `hero_${m.classId}_${m.skin}` : `hero_${m.classId}`;
+      for (const school of ['feu', 'givre', 'foudre', 'arcane']) anim.addClip(`cast_${school}`, clipFor(kit.animations?.[`cast_${school}`], root));
       if (!m.alive) anim.die();
       let pet = null;
       const def = ITEMS[m.pet];
@@ -368,7 +371,7 @@ export function createBattleScene(canvas, hudRoot) {
     obj.rotateY(-Math.PI / 2); // l'effet est modélisé le long de +X
     obj.scale.setScalar(from.distanceTo(to) / 6);
     scene.add(obj);
-    const clip = node.animations?.[0] || spells.animations?.[node.name];
+    const clip = spells.animations?.[node.name];
     if (!clip) { later(900, () => scene.remove(obj)); return; }
     const mixer = new THREE.AnimationMixer(obj);
     const a = mixer.clipAction(clip);
@@ -396,7 +399,8 @@ export function createBattleScene(canvas, hudRoot) {
       const to = foe ? at(foe.obj, 1.1) : from.clone().add(new THREE.Vector3(5, 0, 0));
       c.spells.forEach((id, k) => {
         if (spellLook(id).kind === 'self' && id === 't_rate') return; // un « Raté » ne lance rien
-        later(t, () => { if (hero.anim.rigged) hero.anim.play('cast'); else hero.lunge = 1; });
+        const school = spellLook(id).school;
+        later(t, () => { if (hero.anim.rigged) hero.anim.play(hero.anim.actions[`cast_${school}`] ? `cast_${school}` : 'cast'); else hero.lunge = 1; });
         const travel = castSpell(id, from, to, t + 300);
         t += 300 + travel;
         const look = spellLook(id);
