@@ -11,6 +11,11 @@ const pad = (n) => String(n).padStart(2, '0');
 const SPELLS = ['etincelle', 'feu', 'boule_feu', 'meteore', 'apocalypse', 'givre', 'blizzard', 'gel',
   'eclair', 'chaine', 'tempete', 'projectile', 'nova', 'trou_noir', 'bouclier'].map((s) => `spell_${s}`);
 
+const SKINS = ['braise', 'givre', 'orage', 'arcane', 'ombre', 'dore'];
+const MAGES = ['hero_mage', ...SKINS.map((s) => `hero_mage_${s}`)];
+const LIMBS = ['hips', 'torso', 'head', 'arm_L', 'forearm_L', 'hand_L', 'arm_R', 'forearm_R', 'hand_R'];
+const CASTS = ['cast_feu', 'cast_givre', 'cast_foudre', 'cast_arcane'];
+
 const EXPECT = {
   'wheel.glb': {
     objects: ['rot', 'pointer', 'rim', 'hub',
@@ -21,8 +26,13 @@ const EXPECT = {
     children: { rot: [...Array.from({ length: 12 }, (_, i) => `seg_${pad(i)}`), 'hub', ...Array.from({ length: 16 }, (_, i) => `bulb_${pad(i)}`)] },
   },
   'spells.glb': { objects: SPELLS, actions: SPELLS },
-  'heroes.glb': { objects: ['hero_mage', 'hero_guerrier', 'hero_voleur', 'hero_clerc'],
-    actions: ['cast_feu', 'cast_givre', 'cast_foudre', 'cast_arcane'] },
+  'heroes.glb': {
+    objects: ['hero_mage', 'hero_guerrier', 'hero_voleur', 'hero_clerc',
+      ...MAGES.flatMap((m) => [m, ...LIMBS.map((l) => `${m}__${l}`)])],
+    actions: CASTS,
+    // chaque action de lancer doit animer chaque mage (base et skins)
+    animates: Object.fromEntries(CASTS.map((c) => [c, MAGES.map((m) => `${m}__arm_R`)])),
+  },
 };
 
 function readJsonChunk(buf) {
@@ -57,6 +67,10 @@ for (const [file, exp] of Object.entries(EXPECT)) {
   for (const [parent, kids] of Object.entries(exp.children || {})) {
     const p = gltf.scene.getObjectByName(parent);
     for (const k of kids) if (gltf.scene.getObjectByName(k)?.parent !== p) missing.push(`${k} enfant de ${parent}`);
+  }
+  for (const [clipName, nodes] of Object.entries(exp.animates || {})) {
+    const clip = gltf.animations.find((c) => c.name === clipName);
+    for (const n of nodes) if (!clip?.tracks.some((t) => t.name.startsWith(`${n}.`))) missing.push(`${clipName} n'anime pas ${n}`);
   }
   // Chaque clip doit pouvoir se lier à ses nœuds
   const mixer = new THREE.AnimationMixer(gltf.scene);

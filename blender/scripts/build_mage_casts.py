@@ -9,8 +9,15 @@ from mathutils import Euler
 P = 'hero_mage'
 PARTS = ['', '__hips', '__torso', '__head', '__arm_L', '__forearm_L', '__hand_L', '__arm_R', '__forearm_R', '__hand_R']
 
-def ob(part):
-    return bpy.data.objects[P + part]
+# Skins du mage (build_mage_skins.py) : mêmes membres, animés par les mêmes actions.
+# Chaque action contient donc les pistes de hero_mage ET de chaque hero_mage_<id>.
+SKINS = ['braise', 'givre', 'orage', 'arcane', 'ombre', 'dore']
+
+def prefixes():
+    return [P] + [f'{P}_{s}' for s in SKINS if f'{P}_{s}' in bpy.data.objects]
+
+def ob(part, pre=P):
+    return bpy.data.objects[pre + part]
 
 def q(rx=0, ry=0, rz=0):
     return Euler((math.radians(rx), math.radians(ry), math.radians(rz)), 'XYZ').to_quaternion()
@@ -23,16 +30,21 @@ def make(name, end, poses):
     act.use_fake_user = True
     act.use_frame_range = True
     act.frame_start, act.frame_end = 0, end
+    for pre in prefixes():
+        key_rig(act, pre, end, poses)
+    return act
+
+def key_rig(act, pre, end, poses):
     rest = {}
     for part in PARTS:
-        o = ob(part)
+        o = ob(part, pre)
         o.rotation_mode = 'QUATERNION'
         rest[part] = o.location.copy()
     for part, keys in poses.items():
         if part == '__hips_loc':
-            o = ob('__hips')
+            o = ob('__hips', pre)
         else:
-            o = ob(part)
+            o = ob(part, pre)
         o.animation_data_create()
         o.animation_data.action = act
         if part == '__hips_loc':
@@ -46,7 +58,6 @@ def make(name, end, poses):
             o.rotation_quaternion = q(*r)
             o.keyframe_insert('rotation_quaternion', frame=f)
         o.rotation_quaternion = (1, 0, 0, 0)
-    return act
 
 def build():
     acts = []
@@ -89,8 +100,8 @@ def build():
     }))
     # Les actions inactives restent dans des pistes NLA muettes nommées comme l'action :
     # l'exportateur glTF les retrouve toutes.
-    for part in PARTS[1:] + ['']:
-        o = ob(part)
+    for pre, part in [(pre, part) for pre in prefixes() for part in PARTS]:
+        o = ob(part, pre)
         if not o.animation_data: continue
         ad = o.animation_data
         for t in list(ad.nla_tracks): ad.nla_tracks.remove(t)
@@ -103,9 +114,9 @@ def build():
             st.action_slot = slot
             tr.mute = True
         ad.action = None
-    for part in PARTS:
-        o = ob(part)
-        o.rotation_quaternion = (1, 0, 0, 0)
+    for pre in prefixes():
+        for part in PARTS:
+            ob(part, pre).rotation_quaternion = (1, 0, 0, 0)
     return acts
 
 build()
