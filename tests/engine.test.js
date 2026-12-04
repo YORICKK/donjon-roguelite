@@ -645,6 +645,39 @@ test('Maître du donjon : assaut déterministe, sorts rejouables, partie complè
   assert.equal(D.unlockState({ souls: 99, unlocks: { tier2: true } }, 'tier3'), 'buyable');
 });
 
+test('Maître du donjon : nouveaux monstres à débloquer (boutique, capacités, modèles du mode normal)', async () => {
+  const E = await import('../src/dm/engine.js');
+  const D = await import('../src/dm/data.js');
+  const { ENEMIES } = await import('../src/data/events.js');
+  const news = Object.entries(D.MONSTERS).filter(([, d]) => d.unlock).map(([id]) => id);
+  assert.equal(news.length, 6);
+  for (const id of news) {
+    assert.ok(ENEMIES[id], id + ' absent du mode normal');
+    assert.ok(LEVELS.some((l) => l.enemies.includes(id)), id + ' n’apparaît dans aucun biome');
+    assert.equal(D.UNLOCKS[D.MONSTERS[id].unlock].monster, id);
+  }
+  // sans déblocage, jamais en boutique ; débloqués, ils y apparaissent même sans bestiaire
+  const seen = (meta) => {
+    const run = E.newRun(meta, 'shop-news');
+    const ids = new Set();
+    for (let i = 0; i < 60; i++) { run.rerolls = i; run.night = 1 + (i % 12); E.rollShop(run); run.shop.forEach((x) => ids.add(x)); }
+    return ids;
+  };
+  assert.ok(news.every((id) => !seen({}).has(id)));
+  const all = Object.fromEntries(news.map((id) => [D.MONSTERS[id].unlock, true]));
+  assert.ok(news.every((id) => seen({ unlocks: all }).has(id)));
+  assert.equal(D.unlockState({ souls: 99 }, 'm_mimique'), 'locked');
+  // capacités : le venin empoisonne, le regard terrifie, la gargouille encaisse
+  const one = (id) => ({ rooms: [{ s: [null, { id, star: 1 }, null] }], heart: { hp: 50, max: 50, atk: 5 }, spells: [], night: 1 });
+  const heroes = [{ name: 'A', classId: 'guerrier', level: 1 }];
+  for (const [id, key] of [['araignee', 'poison'], ['oeil_neant', 'fear'], ['diablotin', 'burn']]) {
+    const s = E.createAssault(one(id), heroes, 'trait-' + id);
+    let got = false;
+    while (!s.over && !got) { E.stepAssault(s); got = s.heroes.some((h) => h[key] > 0); s.events.length = 0; }
+    assert.ok(got, id + ' : effet ' + key + ' jamais appliqué');
+  }
+});
+
 test('Copie de tuile : l’ulti est toujours proposé et le mode auto le choisit', async () => {
   const { copyOffers } = await import('../src/core/engine.js');
   const { pickBoon } = await import('../src/core/autoplay.js');

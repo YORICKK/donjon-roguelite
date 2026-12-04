@@ -242,7 +242,7 @@ export function renderUnlocks(st) {
   const list = Object.entries(UNLOCKS).map(([id, u]) => {
     const state = unlockState(meta, id);
     return `<button class="dm-unlock ${state}" data-act="buyUnlock" data-id="${id}">
-      ${art(UNLOCK_ART[id] || id, 'ic')}
+      ${art(UNLOCK_ART[id] || u.monster || id, 'ic')}
       <span><b>${esc(u.name)}</b><br><span class="small muted">${esc(u.desc)}</span></span>
       <span class="cost">${state === 'owned' ? '✅' : state === 'locked' ? `🔒 ${esc(UNLOCKS[u.req].name)}` : `👻 ${u.cost}`}</span>
     </button>`;

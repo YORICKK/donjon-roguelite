@@ -4,7 +4,7 @@ import { Rng } from '../core/rng.js';
 import {
   COLS, SLOTS, MAX_ROOMS, START_ROOMS, NIGHTS, BENCH, SHOP_SIZE, MANA_MAX,
   MONSTERS, TRAPS, OBJECTS, CARD_KIND, cardDef, STAR_MULT, sellValue, SPELLS, BASE_SPELLS,
-  HEROES, HERO_NAMES, CHAMPION_TITLES, hasUnlock, maxTier, availableSpells, DIFFS,
+  HEROES, HERO_NAMES, CHAMPION_TITLES, hasUnlock, maxTier, availableSpells, unlockedMonsters, DIFFS,
 } from './data.js';
 
 export const DT = 0.1; // pas de simulation (secondes)
@@ -28,7 +28,7 @@ export function newRun(meta, seed, diff = 'maitre') {
     heart: { hp: heartMax, max: heartMax, atk: hasUnlock(meta, 'heart2') ? 11 : 8 },
     rooms: Array.from({ length: rooms }, emptyRoom),
     bench: [newCard('rat_geant'), newCard('gobelin'), newCard('pics')],
-    shop: [], rerolls: 0, tier: maxTier(meta), spells: availableSpells(meta),
+    shop: [], rerolls: 0, tier: maxTier(meta), extra: unlockedMonsters(meta), spells: availableSpells(meta),
     manaStart: 3 + (hasUnlock(meta, 'mana1') ? 2 : 0), income: hasUnlock(meta, 'gold2') ? 1 : 0,
     shopSize: SHOP_SIZE + (hasUnlock(meta, 'shop1') ? 1 : 0),
     kills: 0, captives: [], over: false, won: false, history: [],
@@ -51,7 +51,7 @@ export function rollShop(run) {
   const pool = [];
   for (const [table, w] of [[MONSTERS, 6], [TRAPS, 3], [OBJECTS, 1.4]]) {
     for (const [id, d] of Object.entries(table)) {
-      if (d.tier > run.tier) continue;
+      if (d.unlock ? !run.extra?.includes(id) : d.tier > run.tier) continue;
       const tierW = d.tier === 1 ? 10 : d.tier === 2 ? (run.night >= 3 ? 7 : 2) : d.tier === 3 ? (run.night >= 6 ? 6 : 1) : (run.night >= 9 ? 5 : 0.4);
       pool.push([id, w * tierW]);
     }
@@ -295,7 +295,8 @@ function hurtHero(s, h, dmg, src, extra = {}) {
 function hurtMonster(s, m, dmg, h, extra = {}) {
   if (!m.alive) return 0;
   if (m.trait === 'dodge' && s.rng.chance(0.35)) { ev(s, { k: 'miss', a: h.u, b: m.u }); return 0; }
-  const n = Math.max(1, Math.round(dmg - m.armor));
+  const armor = m.armor + (m.trait === 'stone' && m.hp > m.max / 2 ? 3 : 0);
+  const n = Math.max(1, Math.round(dmg - armor));
   m.hp -= n;
   ev(s, { k: 'hit', a: h.u, b: m.u, n, ...extra });
   if (m.trait === 'thorns') hurtHero(s, h, Math.max(1, Math.round(n * 0.3)), m.u, { thorns: true });
@@ -332,6 +333,7 @@ function fireTraps(s, r) {
     else if (c.id === 'filet') { for (const h of heroes) h.stun = Math.max(h.stun, 3 * (c.star >= 2 ? 1.4 : 1)); s.wait = Math.max(s.wait, 1.5); }
     else if (c.id === 'glyphe') s.mana = Math.min(s.manaMax, s.mana + 4 * STAR_MULT[c.star]);
   });
+  if (roomMonsters(s, r).some((m) => m.trait === 'ambush') && aliveHeroes(s).length) { s.wait = Math.max(s.wait, 2); say(s, '📦 Un coffre ? Les héros s’approchent pour le fouiller…'); }
   const chest = roomHas(s, r, 'coffre');
   if (chest && aliveHeroes(s).length) { s.wait = Math.max(s.wait, 3 * STAR_MULT[chest.star]); ev(s, { k: 'loot', room: r }); say(s, '💰 Les héros pillent le coffre-appât…'); }
 }
@@ -376,10 +378,15 @@ function monsterAct(s, m) {
   if (m.trait === 'gang') dmg += 2 * (sameRoom.filter((x) => x.id === 'gobelin').length - 1);
   const brasero = roomHas(s, m.room, 'brasero');
   if (brasero) dmg *= 1 + 0.3 * STAR_MULT[brasero.star];
+  if (m.trait === 'stone' && m.hp <= m.max / 2) dmg *= 1.5;
+  if (m.trait === 'ambush' && !m.sprung) { m.sprung = true; dmg *= 3; }
   if (m.trait === 'cleave') { ev(s, { k: 'atk', a: m.u }); for (const h of heroes) hurtHero(s, h, dmg * 0.75, m.u); return; }
-  const target = heroes.find((h) => h.classId === 'guerrier') || s.rng.pick(heroes);
+  const target = m.trait === 'sly' ? [...heroes].sort((a, b) => a.hp - b.hp)[0] : heroes.find((h) => h.classId === 'guerrier') || s.rng.pick(heroes);
   ev(s, { k: 'atk', a: m.u, b: target.u });
   hurtHero(s, target, dmg, m.u);
+  if (m.trait === 'venom') target.poison = Math.max(target.poison, 4);
+  if (m.trait === 'sly') target.burn = Math.max(target.burn, 2);
+  if (m.trait === 'gaze') target.fear = Math.max(target.fear, 3);
   if (m.trait === 'stun') target.stun = Math.max(target.stun, 1);
   if (m.trait === 'burn') target.burn = Math.max(target.burn, 3);
 }
@@ -431,6 +438,8 @@ export function stepAssault(s) {
       const aura = roomMonsters(s, r).filter((m) => m.trait === 'aura');
       for (const m of roomMonsters(s, r)) {
         if (altar) m.hp = Math.min(m.max, m.hp + 2 * STAR_MULT[altar.star] * dt);
+        const spores = roomMonsters(s, r).filter((x) => x.trait === 'spores' && x !== m).length;
+        if (spores) m.hp = Math.min(m.max, m.hp + 2 * spores * dt);
         m.left -= dt * (s.frenzy[r] ? 2 : 1);
         if (m.left <= 0) { m.left += m.cd; monsterAct(s, m); }
       }

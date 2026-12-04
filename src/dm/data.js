@@ -28,6 +28,13 @@ export const MONSTERS = {
   gardien_cristal: { name: 'Gardien de cristal', icon: '💠', tier: 3, cost: 9, hp: 92, atk: 7, cd: 1.8, armor: 3, trait: 'thorns', desc: 'Épines : renvoie 30 % des dégâts reçus.' },
   demon_lave: { name: 'Démon de lave', icon: '😈', tier: 4, cost: 10, hp: 78, atk: 11, cd: 1.6, trait: 'aura', desc: 'Fournaise : brûle tous les héros de la salle (2/s).' },
   horreur_astrale: { name: 'Horreur astrale', icon: '🐙', tier: 4, cost: 12, hp: 88, atk: 12, cd: 1.9, trait: 'cleave', desc: 'Tentacules : frappe tous les héros à la fois.' },
+  // Monstres à débloquer un par un dans le Grimoire (unlock) : disponibles dès qu'ils sont débloqués, quel que soit le bestiaire.
+  araignee: { name: 'Araignée des cryptes', icon: '🕷️', tier: 1, cost: 3, hp: 16, atk: 3, cd: 0.9, trait: 'venom', unlock: 'm_araignee', desc: 'Venin : empoisonne sa cible (2 dégâts/s pendant 4 s).' },
+  myconide: { name: 'Myconide', icon: '🍄', tier: 2, cost: 4, hp: 32, atk: 3, cd: 1.4, trait: 'spores', unlock: 'm_myconide', desc: 'Spores : soigne les autres monstres de la salle (2 PV/s).' },
+  mimique: { name: 'Mimique', icon: '📦', tier: 2, cost: 5, hp: 40, atk: 7, cd: 1.5, trait: 'ambush', unlock: 'm_mimique', desc: 'Embuscade : les héros la fouillent 2 s, puis son premier coup fait triple dégâts.' },
+  diablotin: { name: 'Diablotin', icon: '😈', tier: 3, cost: 6, hp: 30, atk: 6, cd: 1.0, trait: 'sly', unlock: 'm_diablotin', desc: 'Fourbe : frappe le héros le plus fragile et l’enflamme.' },
+  gargouille: { name: 'Gargouille', icon: '🗿', tier: 3, cost: 7, hp: 56, atk: 7, cd: 1.5, armor: 1, trait: 'stone', unlock: 'm_gargouille', desc: 'Pierre : armure +3 tant qu’elle a plus de la moitié de ses PV, puis frappe 50 % plus fort.' },
+  oeil_neant: { name: 'Œil du néant', icon: '👁️', tier: 4, cost: 11, hp: 70, atk: 9, cd: 1.6, trait: 'gaze', unlock: 'm_oeil_neant', desc: 'Regard du néant : chaque coup terrifie sa cible (−50 % de dégâts pendant 3 s).' },
 };
 
 /** Pièges : ils se déclenchent quand les héros entrent dans la salle (une fois par nuit). */
@@ -85,6 +92,12 @@ export const UNLOCKS = {
   sp_reveil: { name: 'Réveil des morts', icon: '💀', cost: 8, req: 'sp_chaines', desc: 'Nouveau sort : relève les monstres tombés.' },
   sp_frenesie: { name: 'Frénésie', icon: '💢', cost: 8, desc: 'Nouveau sort : les monstres frappent 2× plus vite.' },
   sp_drain: { name: 'Drain d’âme', icon: '👻', cost: 14, req: 'sp_frenesie', desc: 'Nouveau sort : blesse les héros et soigne le Cœur.' },
+  m_araignee: { name: 'Nid d’araignées', icon: '🕷️', cost: 4, monster: 'araignee', desc: 'Nouveau monstre : l’Araignée des cryptes, qui empoisonne.' },
+  m_mimique: { name: 'Coffres affamés', icon: '📦', cost: 7, req: 'm_araignee', monster: 'mimique', desc: 'Nouveau monstre : la Mimique, un coffre qui mord.' },
+  m_myconide: { name: 'Champignonnière', icon: '🍄', cost: 6, monster: 'myconide', desc: 'Nouveau monstre : le Myconide, qui soigne ses alliés.' },
+  m_gargouille: { name: 'Statues vivantes', icon: '🗿', cost: 10, req: 'm_myconide', monster: 'gargouille', desc: 'Nouveau monstre : la Gargouille, dure comme la pierre.' },
+  m_diablotin: { name: 'Pacte infernal', icon: '😈', cost: 10, monster: 'diablotin', desc: 'Nouveau monstre : le Diablotin, qui vise les plus faibles.' },
+  m_oeil_neant: { name: 'Regard du néant', icon: '👁️', cost: 16, req: 'm_diablotin', monster: 'oeil_neant', desc: 'Nouveau monstre : l’Œil du néant, qui terrifie les héros.' },
   heart1: { name: 'Cœur robuste', icon: '❤️', cost: 4, desc: 'Le Cœur a +15 PV.' },
   heart2: { name: 'Cœur de pierre', icon: '❤️', cost: 10, req: 'heart1', desc: 'Le Cœur a encore +15 PV et frappe plus fort.' },
   gold1: { name: 'Trésor caché', icon: '💰', cost: 5, desc: '+3 or au début de chaque partie.' },
@@ -102,6 +115,10 @@ export function unlockState(meta, id) {
 }
 export function maxTier(meta) {
   return hasUnlock(meta, 'tier4') ? 4 : hasUnlock(meta, 'tier3') ? 3 : hasUnlock(meta, 'tier2') ? 2 : 1;
+}
+/** Monstres débloqués un par un (en plus des paliers du bestiaire). */
+export function unlockedMonsters(meta) {
+  return Object.entries(MONSTERS).filter(([, d]) => d.unlock && hasUnlock(meta, d.unlock)).map(([id]) => id);
 }
 export function availableSpells(meta) {
   return Object.entries(SPELLS).filter(([, s]) => !s.unlock || hasUnlock(meta, s.unlock)).map(([id]) => id);

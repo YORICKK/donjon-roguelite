@@ -33,6 +33,13 @@ export const ENEMIES = {
   kraken: { name: 'Le Kraken des profondeurs', hp: 64, dmg: 13, dc: 18, color: 0x7a2a5a, shape: 'brute', boss: true, scale: 1.25, xp: 95, gold: [140, 210], intents: { attack: 3, heavy: 3, poison: 1, enrage: 1 } },
   thalassa: { name: 'Thalassa, Reine des sirènes', hp: 58, dmg: 13, dc: 18, color: 0x30b0a0, shape: 'humanoid', boss: true, scale: 1.3, xp: 95, gold: [140, 210], intents: { attack: 3, heavy: 2, drain: 3, defend: 1 } },
   colosse_astral: { name: 'Le Colosse astral', hp: 60, dmg: 11, dc: 17, color: 0x2a8cc0, shape: 'brute', boss: true, scale: 1.15, xp: 80, gold: [120, 180], intents: { attack: 2, heavy: 3, defend: 2, drain: 1 } },
+  // Nouveaux monstres (aussi déblocables dans le Maître du donjon) : un ou deux par biome pour varier les rencontres.
+  araignee: { name: 'Araignée des cryptes', hp: 7, dmg: 3, dc: 10, color: 0x3a2a40, shape: 'rat', scale: 1.2, xp: 5, gold: [3, 8], intents: { attack: 3, poison: 3 } },
+  mimique: { name: 'Mimique', hp: 14, dmg: 5, dc: 11, color: 0x8a5a30, shape: 'rat', scale: 1.35, xp: 10, gold: [18, 32], intents: { attack: 2, heavy: 2, defend: 1 } },
+  myconide: { name: 'Myconide', hp: 13, dmg: 4, dc: 12, color: 0xb03020, shape: 'humanoid', xp: 8, gold: [6, 12], intents: { attack: 2, poison: 3, defend: 1 } },
+  gargouille: { name: 'Gargouille', hp: 20, dmg: 7, dc: 14, color: 0x6a7078, shape: 'humanoid', xp: 12, gold: [10, 20], intents: { attack: 2, defend: 3, heavy: 1 } },
+  diablotin: { name: 'Diablotin', hp: 12, dmg: 7, dc: 14, color: 0xb02010, shape: 'humanoid', xp: 10, gold: [10, 18], intents: { attack: 3, poison: 2, enrage: 1 } },
+  oeil_neant: { name: 'Œil du néant', hp: 18, dmg: 9, dc: 16, color: 0x7a40c0, shape: 'ghost', xp: 14, gold: [14, 26], intents: { attack: 2, drain: 2, heavy: 1, poison: 1 } },
   liche: { name: 'La Liche', hp: 40, dmg: 10, dc: 15, color: 0xb388ff, shape: 'ghost', boss: true, undead: true, xp: 40, gold: [60, 90], intents: { attack: 3, heavy: 2, poison: 2, enrage: 1 } },
 };
 

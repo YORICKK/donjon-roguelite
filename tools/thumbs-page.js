@@ -97,8 +97,8 @@ export function subjects() {
     const e = ENEMIES[id] || {};
     return { name: e.model || `enemy_${id}`, look: e.look };
   };
-  for (const id of ['rat_geant', 'gobelin', 'squelette', 'spectre', 'ogre', 'salamandre', 'chevalier_vide', 'meduse', 'gardien_cristal', 'demon_lave', 'horreur_astrale']) {
-    S[id] = { parts: [enemy(id)], zoom: id === 'chevalier_vide' ? 0.8 : 1 };
+  for (const id of ['rat_geant', 'gobelin', 'squelette', 'spectre', 'ogre', 'salamandre', 'chevalier_vide', 'meduse', 'gardien_cristal', 'demon_lave', 'horreur_astrale', 'araignee', 'mimique', 'myconide', 'gargouille', 'diablotin', 'oeil_neant']) {
+    S[id] = { parts: [enemy(id)], zoom: id === 'chevalier_vide' ? 0.8 : id === 'oeil_neant' ? 0.85 : 1 };
   }
   const traps = { pics: ['trap_spikes'], filet: ['trap_net'], flammes: ['trap_flame'], rocher: ['trap_boulder'], gaz: ['trap_gas'], glyphe: ['trap_glyph'] };
   for (const [id, names] of Object.entries(traps)) S[id] = { parts: names.map((name) => ({ name })), pitch: 0.55 };
