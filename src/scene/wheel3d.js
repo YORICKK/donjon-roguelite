@@ -39,6 +39,32 @@ function iconTexture(tileId) {
   return tex;
 }
 
+let haloTex = null;
+/** Halo étoilé derrière l'icône de la case d'ulti. */
+function haloTexture() {
+  if (haloTex) return haloTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255,236,170,0.95)');
+  grad.addColorStop(0.45, 'rgba(190,120,255,0.55)');
+  grad.addColorStop(1, 'rgba(120,60,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = 'rgba(255,240,200,0.8)';
+  for (let k = 0; k < 8; k++) { // rayons
+    g.save(); g.translate(64, 64); g.rotate((k * Math.PI) / 4);
+    g.beginPath(); g.moveTo(-3, 0); g.lineTo(0, k % 2 ? -46 : -60); g.lineTo(3, 0); g.fill();
+    g.restore();
+  }
+  haloTex = new THREE.CanvasTexture(c);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  return haloTex;
+}
+const ULT_A = new THREE.Color('#7a3cff');
+const ULT_B = new THREE.Color('#ffc94a');
+
 const easeOut = (x) => 1 - (1 - x) ** 4;
 
 export class Wheels3D {
@@ -60,6 +86,7 @@ export class Wheels3D {
       const rot = obj.getObjectByName('rot');
       const pointer = obj.getObjectByName('pointer');
       const P = w.skin;
+      const ult = { mats: [], icons: [], halos: [] }; // case(s) d'ulti, animées dans update()
       obj.traverse((o) => {
         if (!o.isMesh) return;
         o.material = o.material.clone();
@@ -70,6 +97,7 @@ export class Wheels3D {
           const id = w.wheel[k] || 't_rate';
           const miss = TILES[id]?.kind === 'miss';
           o.material.color.set(miss ? '#1c1c20' : P?.seg ? P.seg[k % 2] : tileColor(id));
+          if (TILES[id]?.ult && o.material.emissive) ult.mats.push(o.material);
         } else if (name === 'wheel_gold' && P?.rim) o.material.color.set(P.rim[1]);
         else if (name === 'bulb_mat' && P?.bulb) { o.material.color.set(P.bulb); if (o.material.emissive) o.material.emissive.set(P.bulb); }
         else if (name === 'wheel_dark' && P?.back) o.material.color.set(P.back);
@@ -81,12 +109,21 @@ export class Wheels3D {
         s.position.set(Math.sin(-a) * 0.6, Math.cos(a) * 0.6, 0.09);
         s.scale.setScalar(0.27);
         rot.add(s);
+        if (TILES[w.wheel[k]]?.ult) {
+          const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+          h.position.copy(s.position).setZ(0.085);
+          h.scale.setScalar(0.46);
+          rot.add(h);
+          s.position.z = 0.1;
+          ult.icons.push(s);
+          ult.halos.push(h);
+        }
       }
       const x = (i - (n - 1) / 2) * 2.3 * scale;
       obj.position.set(x, 1.5, 3.2);
       obj.scale.setScalar(0.001);
       this.scene.add(obj);
-      this.items.set(w.uid, { obj, rot, pointer, from: 0, to: 0, t: 1, dur: 1, scale, grow: 0, state: 'in', tick: 0 });
+      this.items.set(w.uid, { obj, rot, pointer, from: 0, to: 0, t: 1, dur: 1, scale, grow: 0, state: 'in', tick: 0, ult, time: Math.random() * 3 });
     });
     return true;
   }
@@ -131,6 +168,18 @@ export class Wheels3D {
       const g = w.state === 'in' ? 1 - (1 - w.grow) ** 3 : w.grow;
       w.obj.scale.setScalar(Math.max(0.001, w.scale * g));
       if (w.state === 'out') w.obj.position.y += dt * 1.5;
+      // case d'ulti : lueur qui respire du violet à l'or, icône qui pulse, halo étoilé qui tourne
+      w.time += dt;
+      if (w.ult.mats.length || w.ult.icons.length) {
+        const p = 0.5 + 0.5 * Math.sin(w.time * 3.5);
+        for (const m of w.ult.mats) m.emissive.copy(ULT_A).lerp(ULT_B, p).multiplyScalar(0.25 + 0.45 * p);
+        for (const s of w.ult.icons) s.scale.setScalar(0.27 * (1 + 0.1 * p));
+        for (const h of w.ult.halos) {
+          h.material.rotation = w.time * 0.9;
+          h.material.opacity = 0.45 + 0.5 * p;
+          h.scale.setScalar(0.42 + 0.08 * p);
+        }
+      }
       if (w.t < 1) {
         w.t = Math.min(1, w.t + dt / w.dur);
         const prev = w.rot.rotation.z;

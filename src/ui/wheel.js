@@ -55,12 +55,14 @@ export function wheelSvg(wheel, opts = {}) {
     const [nx, ny] = polar(i * SEG, R * (many ? 0.42 : 0.36));
     const max = many ? 10 : 11;
     const short = t.name.length > max ? `${t.name.slice(0, max - 1)}…` : t.name;
-    return `<g class="seg${i === selected ? ' sel' : ''}${t.kind === 'miss' ? ' miss' : ''}" data-seg="${i}" ${editable ? `data-action="slot" data-i="${i}"` : ''}>
+    // case d'ulti : voile lumineux qui pulse (CSS .seg.ult) pour qu'on la repère tout de suite
+    const ult = t.ult ? `<path class="ult-glow" d="M0 0 L${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z" />` : '';
+    return `<g class="seg${i === selected ? ' sel' : ''}${t.kind === 'miss' ? ' miss' : ''}${t.ult ? ' ult' : ''}" data-seg="${i}" ${editable ? `data-action="slot" data-i="${i}"` : ''}>
       <path d="M0 0 L${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z" fill="url(#${id}g${i})" />
       <defs><radialGradient id="${id}g${i}" cx="0" cy="0" r="${R}" gradientUnits="userSpaceOnUse">
         <stop offset="0.15" stop-color="${shade(col, 0.55)}" /><stop offset="0.75" stop-color="${col}" /><stop offset="1" stop-color="${shade(col, 1.35)}" />
       </radialGradient></defs>
-      ${band}
+      ${band}${ult}
       <text x="${ix.toFixed(1)}" y="${iy.toFixed(1)}" class="seg-ico" transform="rotate(${i * SEG} ${ix.toFixed(1)} ${iy.toFixed(1)})">${t.icon}</text>
       <text x="${nx.toFixed(1)}" y="${ny.toFixed(1)}" class="seg-name" transform="rotate(${i * SEG > 180 ? i * SEG + 90 : i * SEG - 90} ${nx.toFixed(1)} ${ny.toFixed(1)})">${esc(short)}</text>
     </g>`;

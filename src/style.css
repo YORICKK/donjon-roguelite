@@ -444,6 +444,12 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .wheel .seg-name { font: 700 8.5px var(--font-title, serif); fill: #fff; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 2.4px; letter-spacing: 0.02em; }
 .wheel .seg[data-action] { cursor: pointer; }
 .wheel .seg[data-action]:hover path { filter: brightness(1.25); }
+/* Case d'ulti : voile violet et or qui respire, icône qui scintille */
+.wheel .seg.ult .ult-glow { fill: #ffd36b; stroke: #ffe9a8 !important; stroke-width: 2 !important; mix-blend-mode: screen; pointer-events: none; animation: ultGlow 1.8s ease-in-out infinite; }
+.wheel .seg.ult .seg-ico { animation: ultIcon 1.8s ease-in-out infinite; }
+@keyframes ultGlow { 0%, 100% { fill: #8a4cff; opacity: 0.12; } 50% { fill: #ffd36b; opacity: 0.42; } }
+@keyframes ultIcon { 0%, 100% { filter: drop-shadow(0 0 1px #b88aff); } 50% { filter: drop-shadow(0 0 6px #ffe08a) drop-shadow(0 0 2px #fff); } }
+@media (prefers-reduced-motion: reduce) { .wheel .seg.ult .ult-glow, .wheel .seg.ult .seg-ico { animation: none; } .wheel .seg.ult .ult-glow { opacity: 0.25; } }
 .wheel .seg.sel path { stroke: #fff; stroke-width: 3; filter: brightness(1.3); }
 .wheel .seg.win path { stroke: #fff6c8; stroke-width: 3.5; animation: segWin 0.5s ease-in-out 4 alternate; }
 @keyframes segWin { from { filter: brightness(1); } to { filter: brightness(1.7) drop-shadow(0 0 6px #fff3b0); } }
