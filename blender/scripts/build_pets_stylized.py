@@ -3,7 +3,7 @@
 # procédurales de anim.js restent valides. Face vers -Y, Z en haut.
 # Usage dans Blender : exec de stylize_lib.py, de build_enemies_stylized.py (Rig, put, bb), puis de ce fichier ;
 # build_pets() ou build_pets(['pet_chien']).
-import bpy, math, random
+import bpy, bmesh, math, random
 from mathutils import Vector, Matrix
 
 PET = {}
@@ -252,82 +252,279 @@ def chat():
 
 
 # ------------------------------------------------------------------ dragonnet
+def frame(d, side=(1, 0, 0)):
+    """Repère dont l'axe Z suit d et l'axe X reste au plus près de side (pour orienter lames et plaques)."""
+    z = Vector(d).normalized()
+    x = Vector(side)
+    x = (x - z * x.dot(z)).normalized()
+    return Matrix((x, z.cross(x), z)).transposed()
+
+
+def blade(m, base, tip, w, th, mt, side=(1, 0, 0), sweep=0.0, u=10, v=8):
+    """Lame pointue et plate (piquant de crête, frange) : fine selon side, large de w, courbée vers l'arrière par sweep."""
+    base, tip = Vector(base), Vector(tip)
+    d = tip - base
+    L = d.length
+
+    def deform(c):
+        t = min(1.0, max(0.0, (c.z / (L / 2) + 1) / 2))  # 0 base, 1 pointe
+        k = (1 - t) ** 0.9
+        return Vector((c.x * k, c.y * k + sweep * L * t * t, c.z))
+    m.blob(mt, base + d / 2, (th, w, L / 2), rot=frame(d, side), u=u, v=v, deform=deform)
+
+
+def scale_strip(m, pts, rads, mt, nrm, w=0.6, gap=1, th=0.3):
+    """Plaques transversales (gorge, ventre de la queue) posées sous une spline, côté nrm(i)."""
+    for i in range(1, len(pts) - 1, gap):
+        d = (pts[i + 1] - pts[i - 1]).normalized()
+        n = nrm(d)
+        r = rads[i]
+        rot = Matrix((d.cross(n), d, n)).transposed()
+        seg = (pts[i + 1] - pts[i - 1]).length * 0.42
+        m.blob(mt, pts[i] + n * r * 0.76, (r * w, seg, r * th), rot=rot, u=10, v=6,
+               deform=lambda c, r=r: Vector((c.x, c.y, c.z + 1.6 * c.x * c.x / r)))
+
+
+def dragon_eye(m, c, r, look, brow):
+    """Œil de reptile : iris doré lumineux, pupille fendue, reflet, arcade sourcilière qui le recouvre en partie."""
+    c = Vector(c)
+    L = Vector(look).normalized()
+    m.blob('P_DragonEye', c, (r, r * 0.8, r * 0.9), u=12, v=8)
+    m.blob('P_Pupil', c + L * r * 0.66, (r * 0.16, r * 0.24, r * 0.7), u=8, v=6, )
+    m.blob('P_Shine', c + L * r * 0.82 + Vector((r * 0.25, 0, r * 0.35)), (r * 0.18,) * 3, u=6, v=4)
+    s = 1 if c.x > 0 else -1
+    m.blob(brow, c + Vector((s * r * 0.05, -r * 0.1, r * 0.62)), (r * 1.3, r * 1.15, r * 0.55), rot=roty(-s * 14) @ rotx(-8), u=12, v=6,
+           deform=lambda q: Vector((q.x, q.y, max(q.z, -0.1 * r))))
+
+
+def dragon_leg(m, rig, k):
+    """Patte de dragon : épaule ou cuisse musclée, patte arrière digitigrade, pied sombre à 3 doigts griffus + ergot."""
+    g = rig.ground(k)
+    back = k[4] == 'B'
+    S, D, C = 'P_Dragon', 'P_DragonDark', 'P_DragonHorn'
+    if back:
+        m.blob(S, (0, 0.012, -0.045), (0.062, 0.088, 0.1), u=16, v=10)  # cuisse
+        ctrl = [(0, 0.0, -0.06, 0.05), (0, -0.045, -0.17, 0.042), (0, 0.055, g * 0.74, 0.031), (0, 0.02, g + 0.04, 0.028)]
+        knee = Vector((0, -0.05, -0.17))
+    else:
+        m.blob(S, (0, 0.0, -0.05), (0.046, 0.056, 0.09), u=16, v=10)  # épaule
+        ctrl = [(0, 0.0, -0.05, 0.044), (0, 0.035, -0.17, 0.037), (0, -0.005, g * 0.75, 0.029), (0, -0.015, g + 0.04, 0.028)]
+        knee = Vector((0, 0.04, -0.17))
+    m.curve(ctrl, S, n=14, segs=12)
+    # écailles sombres sur le devant du membre, ergot au coude
+    if back:
+        hock = Vector(ctrl[2][:3])
+        m.cone(C, hock + Vector((0, 0.022, 0)), hock + Vector((0, 0.06, 0.015)), 0.011, segs=5)
+    else:
+        m.cone(C, knee + Vector((0, 0.025, 0)), knee + Vector((0, 0.07, 0.02)), 0.012, segs=5)
+    fy = ctrl[-1][1]
+    m.blob(D, (0, fy - 0.025, g + 0.022), (0.036, 0.05, 0.024), u=12, v=8)
+    for i, a in enumerate((-24, 0, 24)):
+        dx = math.sin(math.radians(a))
+        dy = -math.cos(math.radians(a))
+        b = Vector((dx * 0.025, fy - 0.03 + dy * 0.035, g + 0.016))
+        m.blob(D, b, (0.014, 0.024, 0.014), rot=rotz(a), u=8, v=6)
+        tipb = b + Vector((dx * 0.022, dy * 0.022, 0.002))
+        m.cone(C, tipb, tipb + Vector((dx * 0.03, dy * 0.03, -0.014)), 0.008, segs=5, bend=(0, 0, 0.005))
+    m.cone(C, (0, fy + 0.02, g + 0.022), (0, fy + 0.05, g + 0.004), 0.007, segs=5)  # ergot
+
+
+def dragon_wing(m, s, bone='P_Dragon', skin='P_DragonWing', claw='P_DragonHorn', S=1.0, attach=(0.02, 0.34, -0.1)):
+    """Aile : bras osseux, pouce griffu, 4 doigts ; membrane en panneaux festonnés et un peu gonflés, veinée près des os."""
+    V = lambda x, y, z: Vector((s * x * S, y * S, z * S))
+    sh = V(0, 0, 0)
+    elbow = V(0.2, 0.06, 0.2)
+    wrist = V(0.41, 0.1, 0.28)
+    tips = [V(0.74, 0.16, 0.25), V(0.72, 0.34, 0.11), V(0.6, 0.5, -0.02), V(0.38, 0.55, -0.09)]
+    body = V(*attach)
+    m.curve([(*sh, 0.032 * S), (*((sh + elbow) / 2 + V(0, 0, 0.015)), 0.028 * S), (*elbow, 0.022 * S), (*wrist, 0.017 * S)], bone, n=12, segs=8)
+    m.blob(bone, wrist, (0.022 * S,) * 3, u=8, v=6)
+    m.cone(claw, wrist + V(0, -0.005, 0.01), wrist + V(0.035, -0.05, 0.06), 0.012 * S, segs=5, bend=(0, -0.01 * S, 0.01 * S))  # pouce
+    fingers = []
+    for t in tips:
+        mid = (wrist + t) / 2 + V(0, -0.015, 0.035)
+        fingers.append([wrist, mid, t])
+        m.curve([(*wrist, 0.013 * S), (*mid, 0.009 * S), (*t, 0.004 * S)], bone, n=10, segs=6)
+    # bord du dernier panneau : poignet -> coude -> épaule -> flanc
+    rest = [wrist, elbow, sh, body]
+
+    def along(poly, t):
+        seg = [(poly[i + 1] - poly[i]).length for i in range(len(poly) - 1)]
+        tot = sum(seg)
+        d = t * tot
+        for i, sl in enumerate(seg):
+            if d <= sl or i == len(seg) - 1:
+                return poly[i].lerp(poly[i + 1], min(1.0, d / sl if sl else 0))
+            d -= sl
+
+    def finger_pt(f, t):
+        a, b, c = f
+        return a * (1 - t) ** 2 + b * 2 * t * (1 - t) + c * t * t
+
+    edges = [lambda t, f=f: finger_pt(f, t) for f in fingers] + [lambda t: along(rest, t)]
+    bmv = m.bm
+    NU, NT = 6, 8
+    faces = []
+    for p in range(len(edges) - 1):
+        A, B = edges[p], edges[p + 1]
+        n = (A(1) - wrist).cross(B(1) - wrist).normalized()
+        if n.z < 0:
+            n = -n
+        bow = 0.035 * S if p < len(edges) - 2 else 0.025 * S
+        for side_off, flip in ((0.0025 * S, False), (-0.0025 * S, True)):
+            grid = []
+            for j in range(NT + 1):
+                t = j / NT
+                row = []
+                if j == 0:
+                    m.tint = (1, 1, 1)
+                    v0 = bmv.verts.new(wrist + n * side_off)
+                    m._tag()
+                    grid.append([v0] * (NU + 1))
+                    continue
+                for i in range(NU + 1):
+                    u = i / NU
+                    tt = t * (1 - 0.28 * math.sin(math.pi * u))  # feston du bord de fuite
+                    q = A(tt).lerp(B(tt), u)
+                    q = q - n * bow * math.sin(math.pi * u) * math.sin(math.pi * min(1, tt * 1.15)) + n * side_off
+                    m.tint = (lambda k: (k, k, k))(0.78 + 0.22 * math.sin(math.pi * u) ** 0.6)
+                    row.append(bmv.verts.new(q))
+                    m._tag()
+                grid.append(row)
+            for j in range(NT):
+                for i in range(NU):
+                    quad = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+                    try:
+                        faces.append(bmv.faces.new(tuple(reversed(quad)) if flip ^ (s < 0) else quad))
+                    except ValueError:  # quad dégénéré au poignet (t = 0) : on garde le triangle
+                        tri = tuple(dict.fromkeys(quad))
+                        if len(tri) == 3:
+                            faces.append(bmv.faces.new(tuple(reversed(tri)) if flip ^ (s < 0) else tri))
+    m.tint = (1, 1, 1)
+    m._faces(faces, skin, smooth=True)
+
+
 @pet
 def dragon():
     rig = Rig('pet_dragon')
+    S, B, D, C, Wg = 'P_Dragon', 'P_DragonBelly', 'P_DragonDark', 'P_DragonHorn', 'P_DragonWing'
     m = Mesh()
-    W, L, H, cy, cz = torso(m, rig, 'P_Dragon', belly='P_DragonBelly', chest=0.3, tuck=0.25, arch=0.1)
-    # plaques ventrales et crête dorsale
-    for i in range(5):
-        y = cy - L * 0.55 + i * L * 0.25
-        m.blob('P_DragonBelly', (0, y, cz - H * 0.88 + abs(i - 1.5) * 0.008), (W * 0.55, 0.035, 0.02), u=10, v=4)
-    for i in range(6):
-        y = cy - L * 0.6 + i * L * 0.24
-        m.cone('P_DragonHorn', (0, y, cz + H * 1.0), (0, y + 0.04, cz + H * 1.0 + 0.07 - i * 0.006), 0.03, segs=5)
-    put(rig, 'body', m)
-    # tête + cou (le cou fait partie de la tête dans ce rig) : museau de reptile, cornes recourbées, grands yeux
-    m = Mesh()
-    m.curve([(0, 0.27, -0.27, 0.085), (0, 0.15, -0.16, 0.07), (0, 0.05, -0.06, 0.062), (0, 0.0, 0.0, 0.07)], 'P_Dragon', n=12, segs=14)
-    for i in range(3):
-        m.cone('P_DragonHorn', (0, 0.2 - i * 0.08, -0.17 + i * 0.08 + 0.06), (0, 0.24 - i * 0.08, -0.13 + i * 0.08 + 0.1), 0.022, segs=5)
-    m.blob('P_Dragon', (0, -0.03, 0.04), (0.095, 0.1, 0.085), u=18, v=12)
-    m.blob('P_Dragon', (0, -0.15, 0.01), (0.065, 0.1, 0.05), u=16, v=10,
-           deform=lambda c: Vector((c.x * (1 - 0.3 * max(0, -c.y / 0.1)), c.y, c.z)))
-    m.blob('P_DragonBelly', (0, -0.14, -0.035), (0.055, 0.09, 0.025), u=14, v=8)
+    # corps : poitrail profond, dos foncé (deux tons), épaules qui portent les ailes, cuisses arrière
+    chest, tuck, arch = 0.4, 0.2, 0.12
+    W, L, H, cy, cz = torso(m, rig, S, chest=chest, tuck=tuck, arch=arch)
+
+    torso_v = [v.co.copy() for v in m.bm.verts]
+
+    def under(y):  # bas du ventre, mesuré sur le maillage du torse
+        return min((c.z for c in torso_v if abs(c.x) < 0.03 and abs(c.y - y) < 0.03), default=cz - H)
+
+    def over(y):
+        t = (y - cy) / L
+        return cz + H + H * arch * (1 - t * t)
     for s in (1, -1):
-        m.blob('P_DragonDark', (s * 0.025, -0.24, 0.03), (0.01, 0.008, 0.006), u=6, v=4)  # narines
-        peye(m, (s * 0.052, -0.08, 0.075), 0.028, 'P_DragonEye', look=(s * 0.4, -0.85, 0.05), lid='P_Dragon')
-        m.cone('P_DragonHorn', (s * 0.05, 0.02, 0.1), (s * 0.09, 0.15, 0.13), 0.026, segs=6, bend=(s * 0.01, 0, 0.04))
-        m.cone('P_DragonHorn', (s * 0.08, -0.01, 0.02), (s * 0.14, 0.05, 0.03), 0.02, segs=5)  # collerette
-        m.cone('P_Tooth', (s * 0.035, -0.2, -0.025), (s * 0.035, -0.2, -0.045), 0.007, segs=4)
+        m.blob(S, (s * 0.07, -0.13, 0.07), (0.06, 0.085, 0.06), u=14, v=10)  # épaule
+        m.blob(S, (s * 0.095, 0.17, 0.0), (0.06, 0.1, 0.105), u=14, v=10)  # hanche
+    # plaques ventrales : bandes transversales qui épousent le ventre
+    for i in range(8):
+        y = -0.23 + i * 0.062
+        t = (y - cy) / L
+        w = W * 0.62 * (1 - 0.35 * max(0, t))
+        m.blob(B, (0, y, under(y) + 0.014), (w, 0.034, 0.02), u=12, v=6,
+               deform=lambda c, w=w: Vector((c.x, c.y, c.z + 0.055 * (c.x / w) ** 2)))
+    # crête dorsale : lames qui grandissent vers le milieu du dos
+    for i in range(7):
+        y = -0.24 + i * 0.078
+        t = (y - cy) / L
+        h = 0.045 + 0.035 * (1 - t * t)
+        z = over(y) - 0.012
+        blade(m, (0, y, z), (0, y + 0.03, z + h), 0.026, 0.011, C, sweep=0.25)
+    put(rig, 'body', m)
+
+    # tête + cou (le cou fait partie de la tête dans ce rig)
+    m = Mesh()
+    neck = [(0, 0.27, -0.23, 0.098), (0, 0.17, -0.14, 0.084), (0, 0.08, -0.06, 0.072), (0, 0.015, 0.0, 0.068)]
+    m.curve(neck, S, n=14, segs=16)
+    pts, rad = spline(neck, 7)
+    scale_strip(m, pts, rad, B, lambda d: Vector((0, -d.z, d.y)) if d.y < 0 else Vector((0, d.z, -d.y)))
+    for i in range(1, len(pts) - 2):
+        d = (pts[i + 1] - pts[i - 1]).normalized()
+        up = Vector((0, d.z, -d.y)) if d.y < 0 else Vector((0, -d.z, d.y))
+        b = pts[i] + up * rad[i] * 0.86
+        blade(m, b, b + up * (0.032 + 0.006 * i) + Vector((0, 0.02, 0)), 0.02, 0.009, C, sweep=0.2)
+    # crâne, museau allongé, mâchoire, menton clair
+    m.blob(S, (0, -0.035, 0.045), (0.09, 0.095, 0.08), u=20, v=12)
+    m.blob(S, (0, -0.165, 0.025), (0.063, 0.11, 0.048), u=18, v=10,
+           deform=lambda c: Vector((c.x * (1 - 0.28 * max(0, -c.y / 0.11)), c.y, c.z + 0.012 * max(0, -c.y / 0.11) * (c.z > 0))))
+    m.blob(S, (0, -0.13, -0.03), (0.06, 0.105, 0.03), u=16, v=8,
+           deform=lambda c: Vector((c.x * (1 - 0.3 * max(0, -c.y / 0.105)), c.y, c.z)))  # mâchoire
+    m.blob(B, (0, -0.12, -0.046), (0.046, 0.088, 0.017), u=14, v=8)  # menton
+    for i in range(3):
+        y = -0.06 - i * 0.05
+        m.blob(B, (0, y + 0.03, -0.05 + i * 0.004), (0.036 - i * 0.004, 0.02, 0.012), u=8, v=4)
+    for s in (1, -1):
+        m.blob(S, (s * 0.022, -0.252, 0.05), (0.018, 0.02, 0.014), u=8, v=6)  # naseaux
+        m.blob(D, (s * 0.026, -0.268, 0.052), (0.008, 0.006, 0.006), u=6, v=4)
+        dragon_eye(m, (s * 0.056, -0.088, 0.076), 0.028, (s * 0.45, -0.85, 0.05), S)
+        # grandes cornes annelées qui balaient vers l'arrière, cornes secondaires plus basses
+        horn = [(s * 0.045, 0.0, 0.098, 0.026), (s * 0.068, 0.07, 0.14, 0.02), (s * 0.084, 0.15, 0.152, 0.012), (s * 0.088, 0.22, 0.125, 0.003)]
+        m.curve(horn, C, n=14, segs=10)
+        hp, hr = spline(horn, 6)
+        for j in (1, 2, 3):
+            q = (hp[j + 1] - hp[j - 1]).normalized()
+            m.torus(D, hp[j], hr[j] * 0.98, hr[j] * 0.14, segs=12, minor=4, rot=frame(q, (1, 0, 0)))
+        m.cone(C, (s * 0.075, 0.02, 0.045), (s * 0.125, 0.11, 0.055), 0.016, segs=6, bend=(s * 0.01, 0, 0.01))
+        # frange des joues : piquants reliés par une petite membrane
+        jaw = Vector((s * 0.07, -0.03, -0.005))
+        ends = [Vector((s * 0.135, 0.04, 0.045)), Vector((s * 0.14, 0.05, -0.01)), Vector((s * 0.115, 0.04, -0.06))]
+        for e in ends:
+            m.cone(C, jaw, e, 0.011, segs=5)
+        bm_ = m.bm
+        vs = [bm_.verts.new(v) for v in (jaw, *ends)]
+        vs2 = [bm_.verts.new(v.co + Vector((s * -0.003, 0, 0))) for v in vs]
+        fr = [bm_.faces.new((vs[0], vs[i], vs[i + 1]) if s > 0 else (vs[0], vs[i + 1], vs[i])) for i in (1, 2)]
+        fr += [bm_.faces.new((vs2[0], vs2[i + 1], vs2[i]) if s > 0 else (vs2[0], vs2[i], vs2[i + 1])) for i in (1, 2)]
+        m._faces(fr, Wg, smooth=False)
+        # crocs
+        m.cone('P_Tooth', (s * 0.034, -0.215, -0.012), (s * 0.034, -0.212, -0.04), 0.0075, segs=5)
+        m.cone('P_Tooth', (s * 0.045, -0.165, -0.01), (s * 0.046, -0.163, -0.03), 0.006, segs=5)
+    # petite crête sur le crâne
+    for i in range(2):
+        b = Vector((0, -0.04 + i * 0.05, 0.115 - i * 0.005))
+        blade(m, b, b + Vector((0, 0.02, 0.03)), 0.016, 0.008, C, sweep=0.2)
     put(rig, 'head', m)
+
     for k in ('leg_FL', 'leg_FR', 'leg_BL', 'leg_BR'):
         m = Mesh()
-        leg(m, rig, k, 'P_Dragon', 'P_DragonDark', 0.042, claws='P_DragonHorn', toes=3, hip=1.1)
+        dragon_leg(m, rig, k)
         put(rig, k, m)
-    # queue effilée qui ondule, terminée en fer de lance
+
+    # queue épaisse à la base, effilée, ventre clair, crête de lames, fer de lance au bout
     m = Mesh()
-    ctrl = [(0, 0, 0, 0.07), (0.03, 0.18, -0.12, 0.05), (0.12, 0.38, -0.2, 0.034), (0.2, 0.55, -0.22, 0.02), (0.22, 0.6, -0.2, 0.012)]
-    m.curve(ctrl, 'P_Dragon', n=24, segs=12)
-    pts, rad = spline(ctrl, 10)
-    for i in range(1, 9):
-        p = pts[i]
-        m.cone('P_DragonHorn', (p.x, p.y, p.z + rad[i] * 0.8), (p.x, p.y + 0.025, p.z + rad[i] * 0.8 + 0.04 - i * 0.003), rad[i] * 0.45 + 0.006, segs=5)
+    ctrl = [(0, -0.05, 0.01, 0.088), (0.0, 0.13, -0.06, 0.068), (0.06, 0.33, -0.15, 0.047), (0.15, 0.5, -0.2, 0.03), (0.22, 0.63, -0.2, 0.017), (0.25, 0.7, -0.18, 0.009)]
+    m.curve(ctrl, S, n=28, segs=12)
+    pts, rad = spline(ctrl, 12)
+    scale_strip(m, pts[1:], rad[1:], B, lambda d: (lambda v: v if v.z < 0 else -v)(d.cross(Vector((1, 0, 0))).normalized()), w=0.55)
+    for i in range(1, len(pts) - 1):
+        d = (pts[i + 1] - pts[i - 1]).normalized()
+        up = (lambda v: v if v.z > 0 else -v)(d.cross(Vector((1, 0, 0))).normalized())
+        b = pts[i] + up * rad[i] * 0.8
+        blade(m, b, b + up * (rad[i] * 0.55 + 0.016) + d * 0.02, rad[i] * 0.32 + 0.006, rad[i] * 0.14 + 0.003, C, sweep=0.2, u=8, v=6)
     tip = pts[-1]
-    m.blob('P_DragonDark', tip + Vector((0.005, 0.03, 0)), (0.04, 0.05, 0.01), rot=rotz(-20), u=10, v=4, p=1.4,
-           deform=lambda c: Vector((c.x * (1 - max(0, c.y / 0.05) * 0.9), c.y, c.z)))
+    d = (pts[-1] - pts[-2]).normalized()
+    side = Vector((0, 0, 1))
+    side = (side - d * side.dot(d)).normalized()
+
+    def spade(c):
+        t = min(1.0, max(0.0, (c.y / 0.1 + 1) / 2))  # 0 arrière, 1 pointe
+        k = 1.9 * (1 - t) ** 0.85 * t ** 0.45
+        return Vector((c.x * k, c.y, c.z * (0.4 + 0.6 * k)))
+    m.blob(D, tip + d * 0.06, (0.065, 0.1, 0.014), rot=Matrix((d.cross(side).normalized(), d, side)).transposed(), u=16, v=8, deform=spade)
     put(rig, 'tail', m)
-    # ailes : bras osseux, trois doigts et membrane tendue entre eux
-    for side in ('wing_L', 'wing_R'):
-        s = 1 if side.endswith('L') else -1
+
+    for side_ in ('wing_L', 'wing_R'):
         m = Mesh()
-        sh = Vector((0, 0, 0))
-        elbow = Vector((s * 0.22, 0.08, 0.2))
-        wrist = Vector((s * 0.42, 0.12, 0.26))
-        tips = [Vector((s * 0.64, 0.2, 0.2)), Vector((s * 0.6, 0.38, 0.05)), Vector((s * 0.42, 0.48, -0.06))]
-        m.curve([(*sh, 0.03), (*elbow, 0.022), (*wrist, 0.016)], 'P_Dragon', n=10, segs=8)
-        m.cone('P_DragonHorn', wrist, wrist + Vector((s * 0.03, -0.04, 0.05)), 0.012, segs=5)
-        for t in tips:
-            m.curve([(*wrist, 0.012), (*((wrist + t) / 2 + Vector((0, 0, 0.02))), 0.009), (*t, 0.004)], 'P_Dragon', n=8, segs=6)
-        # membrane : éventail de bandes entre le corps, le bras et les doigts
-        edge = [sh + Vector((0, 0.12, -0.08)), sh + Vector((0, 0.3, -0.1))]
-        rim = [elbow, wrist, tips[0], tips[1], tips[2], Vector((s * 0.2, 0.46, -0.1)), edge[1]]
-        bmv = m.bm
-        mid = (sh + wrist) / 2 + Vector((0, 0.12, -0.04))
-        m.tint = (1, 1, 1)
-        fans = []
-        cen = bmv.verts.new(mid)
-        top = [bmv.verts.new(v) for v in [sh] + rim]
-        for i in range(len(top) - 1):
-            a, b = top[i], top[i + 1]
-            fans.append(bmv.faces.new((cen, a, b)))
-        # deuxième face (épaisseur) pour être visible des deux côtés
-        cen2 = bmv.verts.new(mid + Vector((0, 0, -0.006)))
-        top2 = [bmv.verts.new(Vector(v.co) + Vector((0, 0, -0.006))) for v in top]
-        for i in range(len(top2) - 1):
-            fans.append(bmv.faces.new((cen2, top2[i + 1], top2[i])))
-        m._faces(fans, 'P_DragonWing', smooth=True)
-        put(rig, side, m)
+        dragon_wing(m, 1 if side_.endswith('L') else -1)
+        put(rig, side_, m)
 
 
 # ------------------------------------------------------------------ écureuil (assis, une noisette dans les pattes)
