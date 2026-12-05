@@ -817,17 +817,26 @@ const actions = {
   leave() { leaveLobby(); },
 };
 
-// Mobile : le jeu se joue en paysage. Au premier toucher, on passe en plein écran et on verrouille
-// l'orientation quand le navigateur le permet (Android) ; sinon l'écran « Tournez votre téléphone » prend le relais.
+// Mobile : le jeu se joue en plein écran (barre d'adresse cachée) et en paysage. À chaque toucher hors plein écran
+// (premier toucher, ou après un geste « retour » qui en fait sortir), on y repasse et on verrouille l'orientation
+// quand le navigateur le permet (Android). Le plein écran exige un vrai geste : « click » et « touchend » en sont,
+// pas « pointerdown » au doigt. iPhone : pas d'API plein écran, seul « Ajouter à l'écran d'accueil » cache la barre.
 const coarse = window.matchMedia('(pointer: coarse)').matches;
-async function lockLandscape() {
-  if (!coarse || document.fullscreenElement) return;
+const standalone = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+async function goFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) return;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
   try {
-    await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+    await req.call(el, { navigationUI: 'hide' });
     await screen.orientation?.lock?.('landscape');
-  } catch { /* non pris en charge (iOS…) : l'écran de rotation suffit */ }
+  } catch { /* refusé ou non pris en charge : l'écran « Tournez votre téléphone » prend le relais */ }
 }
-if (coarse) window.addEventListener('pointerdown', lockLandscape, { once: true });
+if (coarse && !standalone) {
+  window.addEventListener('click', goFullscreen, true);
+  window.addEventListener('touchend', goFullscreen, true);
+}
 
 ui.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
