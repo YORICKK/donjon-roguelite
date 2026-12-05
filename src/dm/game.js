@@ -192,11 +192,10 @@ export function openDungeonMaster(ctx) {
     const record = nights > (meta.best || 0);
     meta.souls = (meta.souls || 0) + souls;
     meta.best = Math.max(meta.best || 0, nights);
-    if (run.won) meta.wins = (meta.wins || 0) + 1;
     const shards = Math.floor(nights / 2);
     if (shards) profile.shards = (profile.shards || 0) + shards;
     const canBuy = Object.keys(UNLOCKS).filter((id) => unlockState(meta, id) === 'buyable').map((id) => UNLOCKS[id].name).slice(0, 3).join(', ');
-    st.runEnd = { won: run.won, night: run.night, nights, kills: run.kills, souls, total: meta.souls, record, shards, canBuy };
+    st.runEnd = { night: run.night, nights, kills: run.kills, souls, total: meta.souls, record, shards, canBuy };
   }
   /** Chaque nuit tenue est publiée pour les raids ; on garde les 3 dernières de chaque partie (nuit modulo 3). */
   function publish(night) {

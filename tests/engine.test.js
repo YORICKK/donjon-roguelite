@@ -611,15 +611,16 @@ test('Maître du donjon : assaut déterministe, partie complète, âmes', async 
   assert.equal(a.tick, b.tick);
   assert.equal(a.dmWin, b.dmWin);
   assert.equal(a.heart.hp, b.heart.hp);
-  // une partie complète se termine (victoire à la nuit 15 ou Cœur brisé), sans tableaux imbriqués à publier
+  // une partie sans limite de nuits finit toujours par un Cœur brisé, sans tableaux imbriqués à publier
   for (const seed of ['p1', 'p2', 'p3']) {
     const g = E.newRun({}, seed);
-    while (!g.over) {
+    while (!g.over && g.night < 300) {
       E.autoBuild(g);
       const s = E.runAssault({ ...g }, g.wave.heroes, `${seed}|${g.night}`, {});
       E.endNight(g, E.assaultResult(s));
     }
-    assert.ok(g.night <= D.NIGHTS && g.history.length === g.night);
+    assert.ok(g.over && !g.won && g.heart.hp <= 0, `partie ${seed} terminée à la nuit ${g.night}`);
+    assert.equal(g.history.length, g.night);
     assert.ok(E.soulsFor(g) >= 0);
     const pub = E.publishable(g, 'Testeur', 3);
     assert.ok(pub.rooms.every((r) => !Array.isArray(r)), 'Firestore refuse les tableaux de tableaux');

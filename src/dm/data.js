@@ -7,7 +7,6 @@ export const COLS = 3; // salles par étage
 export const SLOTS = 3; // emplacements par salle
 export const MAX_ROOMS = 11; // 4 étages : 11 salles + le Cœur
 export const START_ROOMS = 3;
-export const NIGHTS = 15; // survivre à 15 nuits = victoire
 export const BENCH = 6; // cartes en réserve
 export const SHOP_SIZE = 5;
 

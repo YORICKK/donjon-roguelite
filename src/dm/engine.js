@@ -2,7 +2,7 @@
 // déterministe à pas fixe : même graine = même assaut, d'où les replays et les raids).
 import { Rng } from '../core/rng.js';
 import {
-  COLS, SLOTS, MAX_ROOMS, START_ROOMS, NIGHTS, BENCH, SHOP_SIZE,
+  COLS, SLOTS, MAX_ROOMS, START_ROOMS, BENCH, SHOP_SIZE,
   MONSTERS, TRAPS, OBJECTS, CARD_KIND, cardDef, STAR_MULT, sellValue,
   HEROES, HERO_NAMES, CHAMPION_TITLES, hasUnlock, DIFFS, SHOP_LEVELS, heartRoomFor,
 } from './data.js';
@@ -193,7 +193,7 @@ export function incomeFor(run) {
   return { base, interest, total: base + interest };
 }
 
-/** Fin d'une nuit : butin, captifs, revenu, nuit suivante (ou fin de partie). */
+/** Fin d'une nuit : butin, captifs, revenu, nuit suivante. La partie ne s'arrête que lorsque le Cœur est brisé. */
 export function endNight(run, res) {
   run.kills += res.kills;
   run.gold += res.bounty;
@@ -202,7 +202,6 @@ export function endNight(run, res) {
   run.history.push(entry);
   run.captives.push(...res.captives);
   if (!res.dmWin && run.heart.hp <= 0) { run.over = true; run.won = false; return entry; }
-  if (run.night >= NIGHTS) { run.over = true; run.won = true; return entry; }
   const inc = incomeFor(run);
   entry.income = inc;
   run.gold += inc.total;
@@ -217,7 +216,8 @@ export function endNight(run, res) {
 /** Âmes gagnées en fin de partie (monnaie des améliorations permanentes), même en cas de défaite. */
 export function soulsFor(run) {
   const nights = run.history.filter((h) => h.dmWin).length;
-  return Math.round((nights + Math.floor(run.kills / 5) + (run.won ? 10 : 0)) * (DIFFS[run.diff]?.souls || 1));
+  // paliers : +2 âmes toutes les 5 nuits tenues
+  return Math.round((nights + Math.floor(run.kills / 5) + 2 * Math.floor(nights / 5)) * (DIFFS[run.diff]?.souls || 1));
 }
 
 // ======================================================================
@@ -234,7 +234,8 @@ export function waveFor(seed, night) {
     const classId = i === 0 && night >= 3 ? 'guerrier' : i === 1 && night >= 4 ? 'clerc' : rng.pick(classes);
     heroes.push({ name: rng.pick(HERO_NAMES), classId, level: Math.max(1, level - (i >= 3 ? 1 : 0)) });
   }
-  const champions = night === NIGHTS ? 2 : night % 5 === 0 ? 1 : 0;
+  // un champion toutes les 5 nuits, un de plus tous les 15 nuits
+  const champions = night % 5 === 0 ? Math.min(n, 1 + Math.floor(night / 15)) : 0;
   for (let k = 0; k < champions; k++) {
     const h = heroes[k];
     h.champion = true;
@@ -593,4 +594,4 @@ export function autoBuild(run) {
   }
 }
 
-export { COLS, SLOTS, MAX_ROOMS, NIGHTS, BENCH };
+export { COLS, SLOTS, MAX_ROOMS, BENCH };

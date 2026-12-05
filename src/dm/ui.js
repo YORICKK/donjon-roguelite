@@ -2,7 +2,7 @@
 import { esc } from '../ui/dom.js';
 import { portrait } from '../ui/common.js';
 import {
-  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, HEROES, UNLOCKS, unlockState, NIGHTS, BENCH, MAX_ROOMS,
+  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, HEROES, UNLOCKS, unlockState, BENCH, MAX_ROOMS,
   UNLOCK_GROUPS, SHOP_LEVELS, EGGS, nestSlots,
 } from './data.js';
 import { digCost, incomeFor, rerollCost, REPAIR, shopUpgradeCost } from './engine.js';
@@ -47,7 +47,7 @@ export function renderHome(st) {
     <div class="dm-title">
       <h1>🏰 Maître du donjon</h1>
       <p>Creusez votre repaire, peuplez-le de monstres et de pièges, et empêchez les héros d’atteindre le Cœur.
-        Survivez à ${NIGHTS} nuits pour régner sur le royaume souterrain.</p>
+        Tenez le plus de nuits possible : chaque vague est plus forte que la précédente.</p>
       <div class="dm-chips">
         <span class="chip">👻 <b>${meta.souls || 0}</b> âmes</span>
         <span class="chip">🏆 Record : nuit ${meta.best || 0}</span>
@@ -101,7 +101,7 @@ function topBar(st, extra = '') {
   return `
   <div class="dm-top">
     <button class="ghost small" data-act="home" title="Menu du mode">☰</button>
-    <span class="chip night">🌙 Nuit <b>${run.night}</b>/${NIGHTS}${run.diff && run.diff !== 'maitre' ? ` · ${art(DIFF_ART[run.diff], 'inl')}` : ''}</span>
+    <span class="chip night">🌙 Nuit <b>${run.night}</b>${run.diff && run.diff !== 'maitre' ? ` · ${art(DIFF_ART[run.diff], 'inl')}` : ''}</span>
     <span class="chip gold">💰 <b>${run.gold}</b></span>
     <span class="chip heart ${run.heart.hp < run.heart.max * 0.35 ? 'low' : ''}">❤️ <b>${Math.ceil(run.heart.hp)}</b>/${run.heart.max}</span>
     ${extra}
@@ -174,7 +174,7 @@ export function renderBuild(st) {
 export function renderAssault(st) {
   const s = st.assault;
   const raid = st.mode === 'raid' || st.mode === 'report';
-  const title = st.mode === 'raid' ? `🗡️ Raid sur « ${esc(st.raidTarget?.name || '?')} »` : st.mode === 'report' ? `🛡️ Raid de ${esc(st.report?.attackerName || '?')}` : `🌙 Nuit ${st.run.night}/${NIGHTS}`;
+  const title = st.mode === 'raid' ? `🗡️ Raid sur « ${esc(st.raidTarget?.name || '?')} »` : st.mode === 'report' ? `🛡️ Raid de ${esc(st.report?.attackerName || '?')}` : `🌙 Nuit ${st.run.night}`;
   return `
   <div class="dm-top">
     <span class="chip night">${title}</span>
@@ -222,7 +222,7 @@ export function renderRunEnd(st) {
   const r = st.runEnd;
   return `
   <div class="dm-modal"><div class="panel ornate dm-result">
-    <h2 class="${r.won ? 'result-ok' : 'result-bad'}">${r.won ? '👑 Victoire ! Le royaume renonce à vous déloger.' : `💥 Le Cœur est brisé à la nuit ${r.night}`}</h2>
+    <h2 class="result-bad">💥 Le Cœur est brisé à la nuit ${r.night}</h2>
     <ul class="lines">
       <li>🌙 ${r.nights} nuit${r.nights > 1 ? 's' : ''} tenue${r.nights > 1 ? 's' : ''}${r.record ? ' — <b>nouveau record !</b>' : ''}</li>
       <li>☠️ ${r.kills} héros vaincus</li>
