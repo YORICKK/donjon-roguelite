@@ -6,6 +6,8 @@ import { DT, newRun, buy, reroll, place, unplace, sell, dig, digCost, repair, fi
 import { UNLOCKS, unlockState, MAX_ROOMS, SLOTS, hasUnlock, CARD_KIND, EGGS, nestSlots, heartRoomFor, RETIRED_UNLOCKS, RETIRED_SPELL_UNLOCKS, SHOP_LEVELS } from './data.js';
 import { renderHome, renderHelp, renderBuild, renderAssault, patchAssault, renderNightEnd, renderRunEnd, renderUnlocks, renderRaids, renderRaidEnd, renderDiff } from './ui.js';
 
+// ?turbo : mode caché pour le bot de test, la nuit se résout en quelques images (pas d'effets visuels).
+const TURBO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('turbo');
 const todayKey = () => new Date().toISOString().slice(0, 10);
 
 /**
@@ -145,19 +147,19 @@ export function openDungeonMaster(ctx) {
     render();
     lair.onFrame((dt) => {
       if (!st.assault || st.paused) { lair.setState(st.assault, 1); return; }
-      acc += dt * st.speed;
+      acc += TURBO ? 40 : dt * st.speed;
       let n = 0;
-      while (acc >= DT && !s.over && n++ < 12) {
+      while (acc >= DT && !s.over && n++ < (TURBO ? 400 : 12)) {
         stepAssault(s);
         lair.stepped();
-        lair.play(s.events);
+        if (!TURBO) lair.play(s.events);
         s.events.length = 0;
         acc -= DT;
       }
       lair.setState(s, Math.min(1, acc / DT));
       uiAcc += dt;
       if (uiAcc > 0.15) { uiAcc = 0; patchAssault(ui, st); }
-      if (s.over && !s.finished && !endTimer) { s.finished = true; endTimer = setTimeout(() => { endTimer = null; finishAssault(); }, 1800); }
+      if (s.over && !s.finished && !endTimer) { s.finished = true; endTimer = setTimeout(() => { endTimer = null; finishAssault(); }, TURBO ? 100 : 1800); }
     });
   }
   function stopAssault() {
