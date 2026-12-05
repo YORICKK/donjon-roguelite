@@ -731,3 +731,32 @@ test('Maître du donjon : plus de sorts ni de mana, le glyphe effraie les héros
   while (!st.events.some((e) => e.k === 'trap')) E.stepAssault(st);
   assert.ok(st.heroes.every((h) => h.fear > 4), 'tous les héros sont effrayés');
 });
+
+test('Maître du donjon : compagnons des héros et vagues plus dures en fin de partie', async () => {
+  const E = await import('../src/dm/engine.js');
+  const D = await import('../src/dm/data.js');
+  // pas de compagnon les premières nuits, puis de plus en plus ; un champion est toujours accompagné
+  assert.ok(!E.waveFor('p', 2).heroes.some((h) => h.pet));
+  const late = E.waveFor('p', 20);
+  assert.ok(late.heroes.some((h) => h.pet), 'des compagnons à la nuit 20');
+  late.heroes.forEach((h, i) => { if (h.champion) assert.ok(late.heroes[i + 1]?.pet, 'le champion a son compagnon'); });
+  assert.ok(late.heroes.filter((h) => !h.pet).length >= 6, 'plus de 5 héros après la nuit 15');
+  assert.ok(D.DIFFS.legende.heroes > D.DIFFS.cauchemar.heroes);
+  // l'ours attire les coups, le chat esquive, le dragonnet brûle toute la salle, et un compagnon tué ne compte pas comme héros
+  const heroes = [{ name: 'A', classId: 'mage', level: 3 }, { name: 'Ours de A', classId: 'ours', pet: true, level: 3 }, { name: 'Dragonnet de A', classId: 'dragon', pet: true, level: 3 }];
+  const dungeon = { rooms: [{ s: [null, { id: 'ogre', star: 3 }, { id: 'gobelin', star: 3 }] }], heart: { hp: 400, max: 400, atk: 5 }, night: 3 };
+  const st = E.createAssault(dungeon, heroes, 'pets');
+  assert.equal(st.heroes[1].pet, true);
+  let breath = 0, firstTarget = null;
+  while (!st.over) {
+    E.stepAssault(st);
+    for (const e of st.events) {
+      if (e.k === 'breath') breath++;
+      if (e.k === 'atk' && e.b && !firstTarget) firstTarget = e.b;
+    }
+    st.events.length = 0;
+  }
+  assert.ok(breath > 0, 'le dragonnet souffle');
+  assert.equal(firstTarget, 'h1', 'les monstres visent l’ours en premier');
+  assert.ok(st.kills <= 1, 'seuls les vrais héros comptent comme victimes');
+});

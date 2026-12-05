@@ -2,7 +2,7 @@
 import { esc } from '../ui/dom.js';
 import { portrait } from '../ui/common.js';
 import {
-  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, HEROES, UNLOCKS, unlockState, BENCH, MAX_ROOMS,
+  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, HEROES, HERO_PETS, UNLOCKS, unlockState, BENCH, MAX_ROOMS,
   UNLOCK_GROUPS, SHOP_LEVELS, EGGS, nestSlots,
 } from './data.js';
 import { digCost, incomeFor, rerollCost, REPAIR, shopUpgradeCost } from './engine.js';
@@ -13,7 +13,7 @@ const UNLOCK_ART = {
   heart1: 'heart', heart2: 'heart', heart3: 'heart', gold1: 'gold', gold2: 'gold', room1: 'ladder', shop1: 'coffre', shop2: 'coffre',
   hr_pics: 'pics', hr_venin: 'aiguilles', hr_givre: 'givre', hr_feu: 'braises', nest1: 'egg_araignee', nest2: 'egg_behemoth', nest3: 'egg_wyrm',
 };
-const DIFF_ART = { apprenti: 'rat_geant', maitre: 'ogre', cauchemar: 'demon_lave' };
+const DIFF_ART = { apprenti: 'rat_geant', maitre: 'ogre', cauchemar: 'demon_lave', legende: 'wyrm' };
 const art = (key, cls = '') => `<img class="dm-art ${cls}" src="${ART_DIR}${key}.webp" alt="" draggable="false">`;
 
 const KIND_LABEL = { monster: 'Monstre', trap: 'Piège', object: 'Objet' };
@@ -111,7 +111,7 @@ function topBar(st, extra = '') {
 function wavePreview(run) {
   return `<div class="dm-wave">
     <span class="kicker">Vague</span>
-    <div class="dm-wave-heroes">${run.wave.heroes.map((h) => `<span class="wh ${h.champion ? 'champ' : ''}" title="${esc(HEROES[h.classId]?.name || '')} niv. ${h.level} — ${esc(HEROES[h.classId]?.desc || '')}">${portrait(h.classId, 'tiny')}<small>${h.champion ? '👑' : ''}${h.level}</small></span>`).join('')}</div>
+    <div class="dm-wave-heroes">${run.wave.heroes.map((h) => h.pet ? `<span class="wh pet" title="${esc(h.name)} — ${esc(HERO_PETS[h.classId]?.desc || '')}">${HERO_PETS[h.classId]?.icon || '🐾'}</span>` : `<span class="wh ${h.champion ? 'champ' : ''}" title="${esc(HEROES[h.classId]?.name || '')} niv. ${h.level} — ${esc(HEROES[h.classId]?.desc || '')}">${portrait(h.classId, 'tiny')}<small>${h.champion ? '👑' : ''}${h.level}</small></span>`).join('')}</div>
   </div>`;
 }
 

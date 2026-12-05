@@ -75,6 +75,17 @@ export const HEROES = {
   mage: { name: 'Mage', hp: 24, atk: 4, cd: 1.6, desc: 'Ses sorts touchent tous les monstres.' },
   necromancien: { name: 'Nécromancien', hp: 28, atk: 4, cd: 1.3, desc: 'Draine la vie, affaiblit les monstres.' },
 };
+/**
+ * Compagnons des héros (modèles de companions.glb) : ils marchent avec leur maître et se battent à ses côtés.
+ * night : première nuit où ils peuvent apparaître. power : capacité (voir engine.js).
+ */
+export const HERO_PETS = {
+  chien: { name: 'Chien', icon: '🐕', model: 'pet_chien', night: 4, hp: 14, atk: 3, cd: 1.0, power: 'sniff', desc: 'Flaire les pièges : +25 % de chances de les désamorcer.' },
+  loup: { name: 'Loup', icon: '🐺', model: 'pet_loup', night: 5, hp: 16, atk: 5, cd: 0.85, power: 'bite', desc: 'Mord vite et fort.' },
+  chat: { name: 'Chat noir', icon: '🐈', model: 'pet_chat', night: 7, hp: 12, atk: 4, cd: 0.8, power: 'dodge', desc: 'Esquive 30 % des coups.' },
+  ours: { name: 'Ours', icon: '🐻', model: 'pet_ours', night: 9, hp: 46, atk: 6, cd: 1.6, armor: 1, power: 'guard', desc: 'Garde du corps : les monstres le frappent en premier.' },
+  dragon: { name: 'Dragonnet', icon: '🐉', model: 'pet_dragon', night: 14, hp: 26, atk: 5, cd: 1.5, power: 'breath', desc: 'Souffle : brûle tous les monstres de la salle.' },
+};
 export const HERO_NAMES = ['Aldric', 'Brune', 'Cassian', 'Dahlia', 'Edwin', 'Fenna', 'Gaspard', 'Hilde', 'Ivo', 'Jorah', 'Kaelen', 'Lyra', 'Maël', 'Nora', 'Oswin', 'Pia', 'Quentin', 'Rose', 'Sven', 'Tilda'];
 export const CHAMPION_TITLES = ['le Hardi', 'la Lame', 'le Juste', 'l’Inflexible', 'la Lumière', 'Tueur de dragons'];
 
@@ -144,4 +155,5 @@ export const DIFFS = {
   apprenti: { name: 'Apprenti', icon: '🌱', heroes: 0.75, souls: 0.6, desc: 'Héros plus faibles. Idéal pour découvrir le mode.' },
   maitre: { name: 'Maître', icon: '⚔️', heroes: 1, souls: 1, desc: 'Le défi prévu.' },
   cauchemar: { name: 'Cauchemar', icon: '💀', heroes: 1.3, souls: 1.6, desc: 'Héros bien plus forts, beaucoup plus d’âmes.' },
+  legende: { name: 'Légende', icon: '🔥', heroes: 1.6, souls: 2.2, pets: 0.25, desc: 'Héros d’élite, presque tous accompagnés. Pour les maîtres aguerris.' },
 };

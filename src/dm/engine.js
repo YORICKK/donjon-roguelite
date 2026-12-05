@@ -4,7 +4,7 @@ import { Rng } from '../core/rng.js';
 import {
   COLS, SLOTS, MAX_ROOMS, START_ROOMS, BENCH, SHOP_SIZE,
   MONSTERS, TRAPS, OBJECTS, CARD_KIND, cardDef, STAR_MULT, sellValue,
-  HEROES, HERO_NAMES, CHAMPION_TITLES, hasUnlock, DIFFS, SHOP_LEVELS, heartRoomFor,
+  HEROES, HERO_PETS, HERO_NAMES, CHAMPION_TITLES, hasUnlock, DIFFS, SHOP_LEVELS, heartRoomFor,
 } from './data.js';
 
 export const DT = 0.1; // pas de simulation (secondes)
@@ -40,7 +40,7 @@ export function newRun(meta, seed, diff = 'maitre') {
   run.rooms[1].s[2] = gob;
   run.bench = [];
   rollShop(run);
-  run.wave = waveFor(seed, 1);
+  run.wave = waveFor(seed, 1, run.diff);
   return run;
 }
 
@@ -209,7 +209,7 @@ export function endNight(run, res) {
   run.night += 1;
   run.rerolls = 0;
   rollShop(run);
-  run.wave = waveFor(run.seed, run.night);
+  run.wave = waveFor(run.seed, run.night, run.diff);
   return entry;
 }
 
@@ -224,24 +224,36 @@ export function soulsFor(run) {
 // Les vagues de héros
 // ======================================================================
 export const heroScale = (level) => 1 + 0.2 * (level - 1) + 0.012 * (level - 1) ** 2;
-export function waveFor(seed, night) {
+export function waveFor(seed, night, diff = 'maitre') {
   const rng = new Rng(`${seed}|wave|${night}`);
-  const n = night <= 2 ? 2 : night <= 5 ? 3 : night <= 9 ? 4 : 5;
-  const level = 1 + Math.floor((night - 1) / 2);
+  // 5 héros à la nuit 10, puis un de plus toutes les 6 nuits (7 au plus)
+  const n = night <= 2 ? 2 : night <= 5 ? 3 : night <= 9 ? 4 : Math.min(7, 5 + Math.floor((night - 10) / 6));
+  // niveau : +1 toutes les 2 nuits, et la progression s'accélère après la nuit 10 (+1 de plus toutes les 4 nuits)
+  const level = 1 + Math.floor((night - 1) / 2) + Math.max(0, Math.floor((night - 10) / 4));
   const classes = Object.keys(HEROES);
   const heroes = [];
   for (let i = 0; i < n; i++) {
     const classId = i === 0 && night >= 3 ? 'guerrier' : i === 1 && night >= 4 ? 'clerc' : rng.pick(classes);
     heroes.push({ name: rng.pick(HERO_NAMES), classId, level: Math.max(1, level - (i >= 3 ? 1 : 0)) });
   }
-  // un champion toutes les 5 nuits, un de plus tous les 15 nuits
-  const champions = night % 5 === 0 ? Math.min(n, 1 + Math.floor(night / 15)) : 0;
+  // un champion toutes les 5 nuits (un de plus toutes les 10 nuits), et à partir de la nuit 12 un champion les nuits paires
+  const champions = night % 5 === 0 ? Math.min(n, 1 + Math.floor(night / 10)) : night >= 12 && night % 2 === 0 ? 1 : 0;
   for (let k = 0; k < champions; k++) {
     const h = heroes[k];
     h.champion = true;
     h.name = `${h.name} ${rng.pick(CHAMPION_TITLES)}`;
   }
-  return { night, heroes };
+  // compagnons : de plus en plus fréquents au fil des nuits, toujours aux côtés d'un champion
+  const petIds = Object.keys(HERO_PETS).filter((id) => HERO_PETS[id].night <= night);
+  const chance = petIds.length ? Math.min(0.85, 0.15 + 0.035 * (night - 4) + (DIFFS[diff]?.pets || 0)) : 0;
+  const out = [];
+  for (const h of heroes) {
+    out.push(h);
+    if (!petIds.length || !(h.champion || rng.chance(chance))) continue;
+    const id = rng.pick(petIds);
+    out.push({ name: `${HERO_PETS[id].name} de ${h.name.split(' ')[0]}`, classId: id, pet: true, level: h.level });
+  }
+  return { night, heroes: out };
 }
 
 // ======================================================================
@@ -256,7 +268,8 @@ export function createAssault(dungeon, heroes, seed, { ai = false, raid = false 
   const hr = dungeon.heartRoom || {};
   const night = dungeon.night || 1;
   // raids : les captifs sont des vétérans (plus robustes)
-  const diff = (DIFFS[dungeon.diff]?.heroes || 1) * (raid ? RAID_BONUS : 1);
+  // au-delà de la nuit 10, les héros sont des vétérans aguerris : +3 % de PV et de dégâts par nuit
+  const diff = (DIFFS[dungeon.diff]?.heroes || 1) * (raid ? RAID_BONUS : 1) * (1 + 0.03 * Math.max(0, night - 10));
   const s = {
     seed, tick: 0, t: 0, ai, night, power: 1 + 0.08 * (night - 1),
     nRooms: dungeon.rooms.length,
@@ -264,6 +277,16 @@ export function createAssault(dungeon, heroes, seed, { ai = false, raid = false 
     heart: { hp: dungeon.heart.hp, max: dungeon.heart.max, atk: dungeon.heart.atk || 8, cd: 1.0, left: 0.6, vengeful: !!hr.vengeful },
     heartTraps: (hr.traps || []).filter((id) => HEART_TRAPS[id]), heartFired: false,
     heroes: heroes.map((h, i) => {
+      if (h.pet && HERO_PETS[h.classId]) {
+        const d = HERO_PETS[h.classId];
+        const k = heroScale(h.level || 1) * diff;
+        const hp = Math.round(d.hp * k);
+        return {
+          u: `h${i}`, name: h.name, classId: h.classId, level: h.level || 1, champion: false, pet: true, power: d.power,
+          hp, max: hp, atk: d.atk * k, cd: d.cd, left: 0.3 + i * 0.2, armor: d.armor || 0,
+          alive: true, burn: 0, poison: 0, stun: 0, fear: 0, frost: 0,
+        };
+      }
       const d = HEROES[h.classId] || HEROES.guerrier;
       const k = heroScale(h.level || 1) * (h.champion ? 2 : 1) * (night === 1 ? 0.75 : night === 2 ? 0.9 : 1) * diff; // premières nuits : des recrues
       const hp = Math.round(d.hp * k);
@@ -314,12 +337,14 @@ export const FROST_SLOW = 0.5; // gelé : frappe 2× moins vite
 
 function hurtHero(s, h, dmg, src, extra = {}) {
   if (!h.alive) return 0;
+  if (h.power === 'dodge' && !extra.dot && s.rng.chance(0.3)) { ev(s, { k: 'miss', a: src, b: h.u }); return 0; }
   if (h.burn > 0 && src !== 'burn') dmg *= BURN_TAKEN;
   const n = Math.max(1, Math.round(dmg - h.armor));
   h.hp -= n;
   ev(s, { k: 'hit', a: src, b: h.u, n, ...extra });
   if (h.hp <= 0) {
     h.hp = 0; h.alive = false;
+    if (h.pet) { s.bounty += 1; ev(s, { k: 'die', u: h.u }); say(s, `🐾 ${h.name} tombe.`); return n; }
     s.kills += 1;
     s.bounty += h.champion ? 8 : 2 + Math.floor(h.level / 2);
     ev(s, { k: 'die', u: h.u });
@@ -359,7 +384,9 @@ function fireTraps(s, r) {
     const heroes = aliveHeroes(s);
     if (!heroes.length) return;
     const thief = heroes.find((h) => h.classId === 'voleur');
-    if (thief && s.rng.chance(0.4)) { ev(s, { k: 'disarm', room: r, slot, u: thief.u }); say(s, `🗝️ ${thief.name} désamorce : ${TRAPS[c.id].name}.`); return; }
+    const dog = heroes.find((h) => h.power === 'sniff');
+    const disarmer = thief || dog;
+    if (disarmer && s.rng.chance((thief ? 0.4 : 0) + (dog ? 0.25 : 0))) { ev(s, { k: 'disarm', room: r, slot, u: disarmer.u }); say(s, `${disarmer === thief ? '🗝️' : '🐕'} ${disarmer.name} ${disarmer === thief ? 'désamorce' : 'flaire'} : ${TRAPS[c.id].name}.`); return; }
     const m = STAR_MULT[c.star] * s.power;
     ev(s, { k: 'trap', room: r, slot, id: c.id });
     say(s, `${TRAPS[c.id].icon} ${TRAPS[c.id].name} !`);
@@ -398,6 +425,11 @@ function heroAct(s, h, inHeart) {
     return;
   }
   if (!foes.length) return;
+  if (h.power === 'breath') {
+    ev(s, { k: 'breath', a: h.u });
+    for (const m of foes) hurtMonster(s, m, h.atk * mult * 0.8, h, { aoe: true });
+    return;
+  }
   if (h.classId === 'mage') {
     ev(s, { k: 'cast', a: h.u });
     for (const m of foes) hurtMonster(s, m, h.atk * mult * 0.85, h, { aoe: true });
@@ -423,7 +455,7 @@ function monsterAct(s, m) {
   if (m.trait === 'cleave') { ev(s, { k: 'atk', a: m.u }); for (const h of heroes) hurtHero(s, h, dmg * 0.75, m.u); return; }
   if (m.trait === 'queen') { ev(s, { k: 'atk', a: m.u }); for (const h of heroes) { hurtHero(s, h, dmg * 0.6, m.u); h.poison = Math.max(h.poison, 4); } return; }
   if (m.trait === 'breath') { ev(s, { k: 'atk', a: m.u }); for (const h of heroes) { h.burn = Math.max(h.burn, 4); hurtHero(s, h, dmg * 0.7, m.u); } return; }
-  const target = m.trait === 'sly' ? [...heroes].sort((a, b) => a.hp - b.hp)[0] : heroes.find((h) => h.classId === 'guerrier') || s.rng.pick(heroes);
+  const target = m.trait === 'sly' ? [...heroes].sort((a, b) => a.hp - b.hp)[0] : heroes.find((h) => h.power === 'guard') || heroes.find((h) => h.classId === 'guerrier') || s.rng.pick(heroes);
   ev(s, { k: 'atk', a: m.u, b: target.u });
   hurtHero(s, target, dmg, m.u);
   if (m.trait === 'venom') target.poison = Math.max(target.poison, 4);

@@ -9,7 +9,7 @@ import { Animator } from './anim.js';
 import { Fx } from './fx.js';
 import { ENEMIES } from '../data/events.js';
 import { CLASSES } from '../data/classes.js';
-import { COLS, SLOTS, MAX_ROOMS, CARD_KIND, MONSTERS, TRAPS, OBJECTS } from '../dm/data.js';
+import { COLS, SLOTS, MAX_ROOMS, CARD_KIND, MONSTERS, TRAPS, OBJECTS, HERO_PETS } from '../dm/data.js';
 
 // ---------- Géométrie du donjon ----------
 export const ROOM_W = 6; // largeur intérieure d'une salle
@@ -440,6 +440,18 @@ export function createLair(container) {
     heroes = [];
     if (!kit) return;
     list.forEach((hd) => {
+      // compagnon d'un héros : petit animal de companions.glb qui suit son maître
+      const petDef = hd.pet ? HERO_PETS[hd.classId] : null;
+      if (petDef) {
+        const pobj = cloneModel(kit.pieces[petDef.model] || kit.pieces.enemy_rat || kit.pieces.hero_guerrier);
+        const ps = petDef.power === 'guard' ? 0.8 : 1;
+        pobj.scale.setScalar(ps);
+        actors.add(pobj);
+        const panim = new Animator(pobj);
+        panim.setBase('walk');
+        heroes.push({ u: hd.u, classId: hd.classId, name: hd.name, pet: true, baseScale: ps, obj: pobj, anim: panim, alive: true, z: [1.15, -0.85, 0.85, -0.55][heroes.length % 4] });
+        return;
+      }
       const cls = CLASSES[hd.classId];
       const model = kit.pieces[cls?.model || `hero_${hd.classId}`] || kit.pieces.hero_guerrier;
       const obj = cloneModel(model);
@@ -449,7 +461,7 @@ export function createLair(container) {
       actors.add(obj);
       const anim = new Animator(obj);
       anim.setBase('walk');
-      heroes.push({ u: hd.u, classId: hd.classId, name: hd.name, champion: hd.champion, obj, anim, alive: true, z: [0.55, -0.35, 1.0, 0.1, -0.7][heroes.length % 5] });
+      heroes.push({ u: hd.u, classId: hd.classId, name: hd.name, champion: hd.champion, baseScale: s, obj, anim, alive: true, z: [0.55, -0.35, 1.0, 0.1, -0.7][heroes.length % 5] });
     });
   }
 
@@ -492,6 +504,10 @@ export function createLair(container) {
         if (e.a === 'heart') { const b = unitObj(e.b); if (b?.obj) fx.projectile(heartPos(), at(b.obj, 1), 0xff2040, { duration: 0.35, size: 0.3 }); continue; }
         if (a?.anim) a.anim.play('attack');
         if (a) a.lunge = 1;
+      } else if (e.k === 'breath') {
+        // souffle du dragonnet d'un héros : gerbe de feu vers les monstres
+        const a = unitObj(e.a);
+        if (a?.obj) { a.anim?.play('attack'); const from = at(a.obj, 0.7); const to = from.clone().add(new THREE.Vector3(pathPoint(a.p ?? 0).dx >= 0 ? 2.2 : -2.2, 0, 0)); fx.projectile(from, to, 0xff7a1a, { duration: 0.35, size: 0.32 }); fx.burst(to, 0xffa030, { count: 18, speed: 2.4 }); }
       } else if (e.k === 'miss') {
         const b = unitObj(e.b);
         if (b?.obj) floatNum(at(b.obj, 2), 'esquive', 'miss');
@@ -572,7 +588,7 @@ export function createLair(container) {
       if (digInfo) html += `<button class="lair-dig" data-act="dig" data-k="dig">⛏️ Creuser<br><b>💰 ${digInfo.cost}</b></button>`;
       html += '<div class="lair-bar heart" data-k="heartbar"></div>';
     } else if (state) {
-      for (const h of state.heroes) html += `<div class="lair-bar hero ${h.champion ? 'champ' : ''}" data-k="${h.u}"><span>${h.name}</span><em></em><i></i></div>`;
+      for (const h of state.heroes) html += `<div class="lair-bar hero ${h.champion ? 'champ' : ''} ${h.pet ? 'pet' : ''}" data-k="${h.u}"><span>${h.pet ? HERO_PETS[h.classId]?.icon || '🐾' : h.name}</span><em></em><i></i></div>`;
       for (const m of state.monsters) html += `<div class="lair-bar foe" data-k="${m.u}"><i></i></div>`;
       html += '<div class="lair-bar heart" data-k="heartbar"><i></i></div>';
     }
@@ -603,7 +619,7 @@ export function createLair(container) {
         const h = heroes.find((x) => x.u === k);
         const sh = state?.heroes.find((x) => x.u === k);
         if (!h || !sh) continue;
-        pos = at(h.obj, h.champion ? 2.6 : 2.25);
+        pos = at(h.obj, h.pet ? 1.35 : h.champion ? 2.6 : 2.25);
         el.classList.toggle('dead', !sh.alive);
         el.querySelector('i').style.width = `${(100 * sh.hp) / sh.max}%`;
         const stx = (sh.burn > 0 ? '🔥' : '') + (sh.poison > 0 ? '☠️' : '') + (sh.frost > 0 ? '❄️' : '') + (sh.stun > 0 ? '💫' : '');
@@ -741,7 +757,7 @@ export function createLair(container) {
         if (sh.alive) h.obj.rotation.y = pt.climb ? Math.PI : (pt.dx >= 0 ? Math.PI / 2 - 0.3 : -Math.PI / 2 + 0.3);
         h.anim.update(dt);
         h.hitT = Math.max(0, (h.hitT || 0) - dt * 4);
-        if (!sh.alive) { h.deadT = (h.deadT || 0) + dt; if (h.deadT > 2.2) h.obj.scale.setScalar(Math.max(0.001, (h.champion ? 1.18 : 0.95) * (1 - (h.deadT - 2.2) * 1.2))); }
+        if (!sh.alive) { h.deadT = (h.deadT || 0) + dt; if (h.deadT > 2.2) h.obj.scale.setScalar(Math.max(0.001, (h.baseScale || 0.95) * (1 - (h.deadT - 2.2) * 1.2))); }
       });
       // la caméra suit les héros (sauf si le joueur vient de déplacer la vue)
       const lead = heroes.find((h, i) => state.heroes[i]?.alive) || heroes[0];

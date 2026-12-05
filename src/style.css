@@ -719,6 +719,7 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .dm-wave .wh { position: relative; display: inline-flex; }
 .dm-wave .wh small { position: absolute; right: -3px; bottom: -3px; font-size: 0.62rem; font-weight: 800; background: #2a1a0e; border: 1px solid #8a6a3a; border-radius: 6px; padding: 0 3px; line-height: 1.2; }
 .dm-wave .wh.champ .portrait { box-shadow: 0 0 0 2px var(--gold), 0 0 8px var(--gold); border-radius: 50%; }
+.dm-wave .wh.pet { align-items: center; font-size: 1.05rem; margin-left: -5px; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
 .dm-bottom { position: absolute; left: calc(6px + var(--safe-l)); right: calc(6px + var(--safe-r)); bottom: calc(4px + var(--safe-b)); display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 4px 8px; background: linear-gradient(180deg, rgba(18, 12, 8, 0.88), rgba(10, 6, 4, 0.96)); border: 1px solid #5a4128; border-radius: 12px; padding: 5px 8px; }
 .dm-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .dm-row .lbl { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -808,6 +809,8 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .lair-bar.hero i { background: #6cc0ff; }
 .lair-bar.hero span { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); font-size: 0.6rem; font-weight: 700; white-space: nowrap; color: #cfe6ff; text-shadow: 0 1px 2px #000; }
 .lair-bar.hero.champ { width: 60px; border-color: var(--gold); }
+.lair-bar.hero.pet { width: 30px; }
+.lair-bar.hero.pet span { font-size: 0.7rem; }
 .lair-bar.hero.champ span { color: var(--gold-hi); }
 .lair-bar.dead { opacity: 0; transition: opacity 0.6s; }
 .lair-bar.heart { width: 92px; height: 9px; border-color: #ff6a7a; }
