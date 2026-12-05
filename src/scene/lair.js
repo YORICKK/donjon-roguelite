@@ -619,6 +619,8 @@ export function createLair(container) {
       } else {
         const [ri, si] = k.split('_').map(Number);
         pos = slotPos(ri, si).add(new THREE.Vector3(0, cards[ri]?.s[si] ? -0.35 : 0.5, 1.2));
+        // au doigt : pastilles plus grandes, donc écartées dans la salle et celle du milieu surélevée (sinon elles se chevauchent)
+        if (isTouch) { const c = cellInfo(ri); pos.x = c.x + c.dir * (-1.6 + si * 2.0); if (si === 1) pos.y += 0.8; }
       }
       const [x, y, vis] = project(pos);
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;

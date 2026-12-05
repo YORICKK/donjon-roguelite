@@ -10,7 +10,7 @@ export function renderName(app, pendingRoom) {
   return `
   <div class="screen"><div class="panel ornate menu">
     ${strip()}
-    <h1>Donjon<br>Roguelite</h1>
+    <h1>Donjon <br>Roguelite</h1>
     <p class="tagline">Un donjon, des choix, des dés. Mourir fait partie du voyage.</p>
     ${pendingRoom ? `<p>On vous invite au salon <b class="chip gold">${esc(pendingRoom)}</b></p>` : ''}
     <form data-form="name" class="stack">

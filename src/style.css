@@ -828,3 +828,41 @@ button.google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-we
 .dm-diff-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 8px; }
 .dm-diff-list button { display: grid !important; justify-items: center; gap: 2px !important; padding: 8px !important; text-align: center; line-height: 1.2; }
 .dm-diff-list .ic { width: 56px; height: 56px; }
+
+/* ===== Maniabilité au doigt (écrans tactiles) ===== */
+@media (pointer: coarse) {
+  /* cibles d'au moins ~36 px */
+  .map-node { width: 34px; height: 34px; font-size: 0.95rem; }
+  .wheel-side .seg-tabs button, .sanct-head .seg-tabs button { min-height: 34px; }
+  .lair-slot { width: 40px; height: 40px; }
+  .lair-slot.full { width: 32px; height: 32px; font-size: 0.7rem !important; }
+  /* pas de zoom au double-tap ni de délai de clic, pas de surlignage gris */
+  button, [data-action], [data-act], .lair-slot { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+}
+/* Téléphone en paysage : le panneau du jeu garde les choix et « Continuer » toujours visibles */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hud .sheet { max-height: 54vh; padding: 6px 12px; }
+  .hud .sheet .kicker { font-size: 0.66rem; }
+  .hud .sheet h2 { font-size: 1rem; margin: 1px 0 3px; }
+  .hud .sheet .map { padding: 2px; margin: 0; }
+  .hud .sheet .map-node { width: 26px; height: 26px; font-size: 0.75rem; }
+  .hud .sheet .map-floor { gap: 2px; }
+  .hud .sheet .choice { min-height: 46px; }
+  .hud .sheet > .action-bar, .hud .sheet > .votebar {
+    position: sticky; bottom: -6px; z-index: 2; margin: 4px -12px -6px; padding: 6px 12px;
+    background: var(--parchment); background-color: var(--paper);
+  }
+  .hud .sheet > .action-bar { margin-top: 6px; }
+  /* les choix restent collés juste au-dessus de la barre de vote */
+  .hud .sheet > .choices:has(+ .votebar) {
+    position: sticky; bottom: 22px; z-index: 2; margin: 4px -12px 0; padding: 4px 12px 0;
+    background: var(--parchment); background-color: var(--paper);
+  }
+  .hud .sheet > .votebar { margin-top: 0; padding-top: 4px; padding-bottom: 6px; font-size: 0.72rem; }
+  /* écran du pseudo : titre réduit pour que le bouton « Entrer » tienne sans défiler */
+  .menu:has([data-form="name"]) .heroes-strip { display: none; }
+  .menu:has([data-form="name"]) h1 { font-size: 1.8rem; margin: 0; }
+  .menu:has([data-form="name"]) h1 br { display: none; }
+  .menu:has([data-form="name"]) .tagline { display: none; }
+  .screen:has([data-form="name"]) { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
+}
