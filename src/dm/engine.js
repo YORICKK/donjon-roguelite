@@ -1,10 +1,10 @@
 // Moteur du mode « Maître du donjon » : la partie (nuits, boutique, fusions, Cœur) et l'assaut (simulation
-// déterministe à pas fixe : mêmes graine + mêmes sorts aux mêmes pas = même assaut, d'où les replays et les raids).
+// déterministe à pas fixe : même graine = même assaut, d'où les replays et les raids).
 import { Rng } from '../core/rng.js';
 import {
-  COLS, SLOTS, MAX_ROOMS, START_ROOMS, NIGHTS, BENCH, SHOP_SIZE, MANA_MAX,
-  MONSTERS, TRAPS, OBJECTS, CARD_KIND, cardDef, STAR_MULT, sellValue, SPELLS, BASE_SPELLS,
-  HEROES, HERO_NAMES, CHAMPION_TITLES, hasUnlock, availableSpells, DIFFS, SHOP_LEVELS, heartRoomFor,
+  COLS, SLOTS, MAX_ROOMS, START_ROOMS, NIGHTS, BENCH, SHOP_SIZE,
+  MONSTERS, TRAPS, OBJECTS, CARD_KIND, cardDef, STAR_MULT, sellValue,
+  HEROES, HERO_NAMES, CHAMPION_TITLES, hasUnlock, DIFFS, SHOP_LEVELS, heartRoomFor,
 } from './data.js';
 
 export const DT = 0.1; // pas de simulation (secondes)
@@ -28,8 +28,8 @@ export function newRun(meta, seed, diff = 'maitre') {
     heart: { hp: heartMax, max: heartMax, atk: hasUnlock(meta, 'heart2') ? 11 : 8 },
     rooms: Array.from({ length: rooms }, emptyRoom),
     bench: [newCard('rat_geant'), newCard('gobelin'), newCard('pics')],
-    shop: [], rerolls: 0, shopLevel: 1, shopDiscount: hasUnlock(meta, 'shop2') ? 2 : 0, spells: availableSpells(meta),
-    manaStart: 3 + (hasUnlock(meta, 'mana1') ? 2 : 0), income: hasUnlock(meta, 'gold2') ? 1 : 0,
+    shop: [], rerolls: 0, shopLevel: 1, shopDiscount: hasUnlock(meta, 'shop2') ? 2 : 0,
+    income: hasUnlock(meta, 'gold2') ? 1 : 0,
     shopSize: SHOP_SIZE + (hasUnlock(meta, 'shop1') ? 1 : 0),
     kills: 0, captives: [], over: false, won: false, history: [],
   };
@@ -247,16 +247,15 @@ export function waveFor(seed, night) {
 // L'assaut
 // ======================================================================
 /**
- * dungeon : { rooms: [{ s: [carte|null] }], heart: { hp, max, atk }, spells, night }
+ * dungeon : { rooms: [{ s: [carte|null] }], heart: { hp, max, atk }, night }
  * heroes : [{ name, classId, level, champion }]
  * opts.ai : le maître est joué par l'ordinateur (raids, simulations).
  */
-export function createAssault(dungeon, heroes, seed, { ai = false, mana, raid = false } = {}) {
+export function createAssault(dungeon, heroes, seed, { ai = false, raid = false } = {}) {
   const hr = dungeon.heartRoom || {};
   const night = dungeon.night || 1;
-  // raids : les captifs sont des vétérans (plus robustes), et le maître absent démarre sans mana
+  // raids : les captifs sont des vétérans (plus robustes)
   const diff = (DIFFS[dungeon.diff]?.heroes || 1) * (raid ? RAID_BONUS : 1);
-  if (raid) mana = 0;
   const s = {
     seed, tick: 0, t: 0, ai, night, power: 1 + 0.08 * (night - 1),
     nRooms: dungeon.rooms.length,
@@ -275,8 +274,7 @@ export function createAssault(dungeon, heroes, seed, { ai = false, mana, raid = 
     }),
     monsters: [],
     p: -1, mode: 'walk', wait: 0, cur: -1,
-    mana: mana ?? 3, manaMax: MANA_MAX, spells: dungeon.spells || BASE_SPELLS, cast: [],
-    frenzy: {}, events: [], log: [], over: false, dmWin: false, kills: 0, bounty: 0, captives: [], heartStart: dungeon.heart.hp,
+    events: [], log: [], over: false, dmWin: false, kills: 0, bounty: 0, captives: [], heartStart: dungeon.heart.hp,
   };
   s.rng = new Rng(`${seed}|assault`);
   dungeon.rooms.forEach((r, ri) => r.s.forEach((c, si) => {
@@ -372,7 +370,7 @@ function fireTraps(s, r) {
     else if (c.id === 'braises') for (const h of heroes) h.burn = Math.max(h.burn, 7 * (c.star >= 2 ? 1.4 : 1));
     else if (c.id === 'gaz') for (const h of heroes) h.poison = Math.max(h.poison, 6 * (c.star >= 2 ? 1.5 : 1));
     else if (c.id === 'filet') { for (const h of heroes) h.stun = Math.max(h.stun, 3 * (c.star >= 2 ? 1.4 : 1)); s.wait = Math.max(s.wait, 1.5); }
-    else if (c.id === 'glyphe') s.mana = Math.min(s.manaMax, s.mana + 4 * STAR_MULT[c.star]);
+    else if (c.id === 'glyphe') for (const h of heroes) h.fear = Math.max(h.fear, 5 * (c.star >= 2 ? 1.4 : 1));
   });
   if (roomMonsters(s, r).some((m) => m.trait === 'ambush') && aliveHeroes(s).length) { s.wait = Math.max(s.wait, 2); say(s, '📦 Un coffre ? Les héros s’approchent pour le fouiller…'); }
   const chest = roomHas(s, r, 'coffre');
@@ -439,8 +437,6 @@ export function stepAssault(s) {
   if (s.over) return s;
   const dt = DT;
   s.tick += 1; s.t += dt;
-  s.mana = Math.min(s.manaMax, s.mana + 0.45 * dt);
-  for (const k of Object.keys(s.frenzy)) { s.frenzy[k] -= dt; if (s.frenzy[k] <= 0) delete s.frenzy[k]; }
   const heroes = aliveHeroes(s);
   // effets dans la durée
   for (const h of heroes) {
@@ -490,7 +486,7 @@ export function stepAssault(s) {
         if (altar) m.hp = Math.min(m.max, m.hp + 2 * STAR_MULT[altar.star] * dt);
         const spores = roomMonsters(s, r).filter((x) => x.trait === 'spores' && x !== m).length;
         if (spores) m.hp = Math.min(m.max, m.hp + 2 * spores * dt);
-        m.left -= dt * (s.frenzy[r] ? 2 : 1);
+        m.left -= dt;
         if (m.left <= 0) { m.left += m.cd; monsterAct(s, m); }
       }
       if (aura.length && s.tick % 10 === 0) for (const h of aliveHeroes(s)) hurtHero(s, h, 2 * aura.length, 'aura', { dot: 'burn' });
@@ -516,60 +512,17 @@ export function stepAssault(s) {
       }
     }
   }
-  if (s.ai) aiCast(s);
   if (!aliveHeroes(s).length) { s.over = true; s.dmWin = true; ev(s, { k: 'end', dmWin: true }); say(s, '🏆 Tous les héros sont tombés !'); }
   else if (s.heart.hp <= 0) { s.heart.hp = 0; s.over = true; s.dmWin = false; ev(s, { k: 'end', dmWin: false }); say(s, '💥 Le Cœur du donjon est brisé…'); }
   else if (s.tick > 6000) { s.over = true; s.dmWin = true; } // garde-fou (10 minutes de jeu)
   return s;
 }
 
-/** Peut-on lancer ce sort maintenant ? */
-export function canCast(s, id) {
-  const sp = SPELLS[id];
-  if (!sp || s.over || !s.spells.includes(id) || s.mana < sp.mana) return false;
-  if (s.p < 0) return false; // héros encore à la surface
-  if (id === 'reveil') return s.mode !== 'heart' && s.monsters.some((m) => m.room === s.cur && !m.alive);
-  if (id === 'frenesie') return s.mode === 'fight';
-  return aliveHeroes(s).length > 0;
-}
-
-export function castSpell(s, id) {
-  if (!canCast(s, id)) return false;
-  const sp = SPELLS[id];
-  s.mana -= sp.mana;
-  s.cast.push({ tick: s.tick, id });
-  ev(s, { k: 'spell', id, room: s.cur });
-  say(s, `${sp.icon} ${sp.name} !`);
-  const heroes = aliveHeroes(s);
-  if (id === 'eboulement') for (const h of heroes) hurtHero(s, h, 10 * s.power, 'spell');
-  else if (id === 'terreur') for (const h of heroes) h.fear = 5;
-  else if (id === 'chaines') for (const h of heroes) h.stun = Math.max(h.stun, 2.5);
-  else if (id === 'frenesie') s.frenzy[s.cur] = 6;
-  else if (id === 'reveil') for (const m of s.monsters.filter((x) => x.room === s.cur && !x.alive)) { m.alive = true; m.hp = Math.round(m.max / 2); ev(s, { k: 'rise', u: m.u }); }
-  else if (id === 'drain') { let tot = 0; for (const h of heroes) tot += hurtHero(s, h, 8 * s.power, 'spell'); s.heart.hp = Math.min(s.heart.max, s.heart.hp + tot); ev(s, { k: 'heal', a: 'spell', b: 'heart', n: tot }); }
-  return true;
-}
-
-/** Le maître joué par l'ordinateur (raids, simulations) : règles simples. */
-export function aiCast(s) {
-  const heroes = aliveHeroes(s);
-  if (!heroes.length) return;
-  const fighting = s.mode === 'fight' || s.mode === 'heart';
-  if (!fighting) return;
-  if (s.mode === 'heart' && s.heart.hp < s.heart.max * 0.5 && castSpell(s, 'drain')) return;
-  if (s.mode === 'heart' && castSpell(s, 'chaines')) return;
-  if (s.mode === 'fight' && roomMonsters(s, s.cur).length >= 2 && s.mana >= 8 && castSpell(s, 'frenesie')) return;
-  if (s.monsters.filter((m) => m.room === s.cur && !m.alive).length >= 2 && castSpell(s, 'reveil')) return;
-  if (heroes.length >= 2 && s.mana >= 6) castSpell(s, 'eboulement');
-}
-
-/** Joue un assaut jusqu'au bout (rejoue les sorts enregistrés si on en donne). */
-export function runAssault(dungeon, heroes, seed, { ai = true, casts = null, mana, raid = false } = {}) {
-  const s = createAssault(dungeon, heroes, seed, { ai: ai && !casts, mana, raid });
-  let k = 0;
+/** Joue un assaut jusqu'au bout. */
+export function runAssault(dungeon, heroes, seed, { ai = true, raid = false } = {}) {
+  const s = createAssault(dungeon, heroes, seed, { ai, raid });
   while (!s.over) {
     stepAssault(s);
-    while (casts && k < casts.length && casts[k].tick <= s.tick) castSpell(s, casts[k++].id);
     s.events.length = 0;
   }
   return s;
@@ -588,7 +541,7 @@ export function publishable(run, name, best, heartRoom = null) {
   return {
     name: String(name).slice(0, 16), level: Math.max(1, Math.min(200, best || run.night)), night: run.night,
     rooms: run.rooms.map((r) => ({ s: r.s.map((c) => (c ? { id: c.id, star: c.star } : null)) })),
-    heart: { hp: run.heart.max, max: run.heart.max, atk: run.heart.atk }, spells: run.spells,
+    heart: { hp: run.heart.max, max: run.heart.max, atk: run.heart.atk },
     heartRoom: { bosses: [...(heartRoom?.bosses || [])], traps: [...(heartRoom?.traps || [])], vengeful: !!heartRoom?.vengeful },
   };
 }
@@ -609,7 +562,7 @@ export function aiDungeon(seed, night = 4) {
     bosses: night >= 14 ? ['reine_araignee', 'behemoth'] : night >= 10 ? ['reine_araignee'] : [],
     traps: ['hr_pics', 'hr_venin', 'hr_givre', 'hr_feu'].slice(0, Math.max(0, Math.floor((night - 3) / 3))),
   };
-  return { name: 'Donjon de l’ordinateur', level: night, night, rooms, heart: { hp: max, max, atk: 5 }, heartRoom, spells: ['eboulement', 'terreur', 'chaines'], ai: true };
+  return { name: 'Donjon de l’ordinateur', level: night, night, rooms, heart: { hp: max, max, atk: 5 }, heartRoom, ai: true };
 }
 
 /** Héros de raid à partir des captifs. */

@@ -114,13 +114,6 @@ export function subjects() {
   S.egg_behemoth = { parts: [{ name: 'egg_behemoth' }], pitch: 0.3 };
   S.egg_wyrm = { parts: [{ name: 'egg_wyrm' }], pitch: 0.3 };
   const tint = (name, color, extra = {}) => ({ name, tint: color, ...extra });
-  // Sorts du Maître du donjon
-  S.sp_eboulement = { parts: [{ name: 'trap_boulder', scale: 0.8 }, { name: 'rubble', pos: [0.3, 0, 0.2] }, { name: 'rubble', pos: [-0.4, 0, -0.1], rot: [0, 2, 0] }], pitch: 0.35 };
-  S.sp_terreur = { parts: [tint('enemy_spectre', 0x9a6cff)] };
-  S.sp_reveil = { parts: [tint('enemy_squelette', 0x8dff9a)] };
-  S.sp_chaines = { parts: [tint('trap_net', 0xb07cff)], pitch: 0.45 };
-  S.sp_frenesie = { parts: [tint('enemy_gobelin', 0xff6a50)] };
-  S.sp_drain = { parts: [tint('dm_heart', 0xc070ff)] };
   // Portrait du mage (menus, salon, combat) : même cadrage que les autres portraits de public/portraits
   S.portrait_mage = { parts: [{ name: 'hero_mage' }], portrait: true, yaw: -0.3, pitch: 0.08, size: 256, png: true };
   return S;

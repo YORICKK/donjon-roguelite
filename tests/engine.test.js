@@ -600,34 +600,23 @@ test('Maître du donjon : boutique, fusions, placement, creusage', async () => {
   assert.equal(typeof E.buy(run, 0), 'string');
 });
 
-test('Maître du donjon : assaut déterministe, sorts rejouables, partie complète, âmes', async () => {
+test('Maître du donjon : assaut déterministe, partie complète, âmes', async () => {
   const E = await import('../src/dm/engine.js');
   const D = await import('../src/dm/data.js');
   const run = E.newRun({}, 'det');
   E.autoBuild(run);
-  const dungeon = { rooms: run.rooms, heart: run.heart, spells: run.spells, night: 1 };
+  const dungeon = { rooms: run.rooms, heart: run.heart, night: 1 };
   const a = E.runAssault(dungeon, run.wave.heroes, 'seed-a');
   const b = E.runAssault(dungeon, run.wave.heroes, 'seed-a');
   assert.equal(a.tick, b.tick);
   assert.equal(a.dmWin, b.dmWin);
   assert.equal(a.heart.hp, b.heart.hp);
-  // un assaut joué « à la main » se rejoue à l'identique avec la liste des sorts lancés
-  const live = E.createAssault(dungeon, run.wave.heroes, 'seed-b', { mana: 10 });
-  while (!live.over) {
-    E.stepAssault(live);
-    if (live.mode === 'fight' && E.canCast(live, 'eboulement')) E.castSpell(live, 'eboulement');
-    live.events.length = 0;
-  }
-  assert.ok(live.cast.length > 0, 'des sorts ont été lancés');
-  const replay = E.runAssault(dungeon, run.wave.heroes, 'seed-b', { casts: live.cast, mana: 10 });
-  assert.equal(replay.tick, live.tick);
-  assert.equal(replay.dmWin, live.dmWin);
   // une partie complète se termine (victoire à la nuit 15 ou Cœur brisé), sans tableaux imbriqués à publier
   for (const seed of ['p1', 'p2', 'p3']) {
     const g = E.newRun({}, seed);
     while (!g.over) {
       E.autoBuild(g);
-      const s = E.runAssault({ ...g }, g.wave.heroes, `${seed}|${g.night}`, { mana: g.manaStart });
+      const s = E.runAssault({ ...g }, g.wave.heroes, `${seed}|${g.night}`, {});
       E.endNight(g, E.assaultResult(s));
     }
     assert.ok(g.night <= D.NIGHTS && g.history.length === g.night);
@@ -675,7 +664,7 @@ test('Maître du donjon : boutique à niveaux, pièges à statuts, salle du Cœu
   assert.equal(run.shopLevel, 4);
   assert.equal(E.shopUpgradeCost(run), null);
   // statuts : poison, gel (frappe 2× moins vite), brûlé (+30 % de dégâts subis)
-  const one = (id, heartRoom) => ({ rooms: [{ s: [id && D.TRAPS[id] ? { id, star: 1 } : null, id && D.MONSTERS[id] ? { id, star: 1 } : null, null] }], heart: { hp: 400, max: 400, atk: 5 }, spells: [], night: 1, heartRoom });
+  const one = (id, heartRoom) => ({ rooms: [{ s: [id && D.TRAPS[id] ? { id, star: 1 } : null, id && D.MONSTERS[id] ? { id, star: 1 } : null, null] }], heart: { hp: 400, max: 400, atk: 5 }, night: 1, heartRoom });
   const heroes = [{ name: 'A', classId: 'guerrier', level: 1 }, { name: 'B', classId: 'mage', level: 1 }];
   for (const [id, key] of [['aiguilles', 'poison'], ['givre', 'frost'], ['braises', 'burn'], ['araignee', 'poison'], ['oeil_neant', 'fear']]) {
     const st = E.createAssault(one(id), heroes, 'st-' + id);
@@ -698,7 +687,7 @@ test('Maître du donjon : boutique à niveaux, pièges à statuts, salle du Cœu
   assert.deepEqual(hr.bosses, ['reine_araignee'], 'seuls les œufs éclos des nids débloqués donnent un boss');
   assert.deepEqual(hr.eggs, ['egg_wyrm']);
   assert.deepEqual(hr.traps.sort(), ['hr_givre', 'hr_pics']);
-  const empty = { rooms: [{ s: [null, null, null] }], heart: { hp: 400, max: 400, atk: 5 }, spells: [], night: 1 };
+  const empty = { rooms: [{ s: [null, null, null] }], heart: { hp: 400, max: 400, atk: 5 }, night: 1 };
   const guarded = E.createAssault({ ...empty, heartRoom: hr }, heroes, 'heart');
   assert.equal(guarded.monsters.filter((m) => m.boss).length, 1);
   let trapped = false, bossHit = false;
@@ -724,4 +713,20 @@ test('Copie de tuile : l’ulti est toujours proposé et le mode auto le choisit
   const offer = copyOffers(m);
   assert.ok(offer.includes('ult_mage'), 'ulti absent de l’offre');
   assert.equal(pickBoon('mage', offer), 'ult_mage');
+});
+
+test('Maître du donjon : plus de sorts ni de mana, le glyphe effraie les héros', async () => {
+  const E = await import('../src/dm/engine.js');
+  const D = await import('../src/dm/data.js');
+  assert.equal(D.SPELLS, undefined);
+  assert.ok(!Object.values(D.UNLOCKS).some((u) => u.group === 'spells'));
+  assert.ok(D.RETIRED_SPELL_UNLOCKS.sp_drain > 0, 'les sorts achetés sont remboursés');
+  const run = E.newRun({}, 'nospell');
+  assert.equal(run.spells, undefined);
+  assert.equal(run.manaStart, undefined);
+  const heroes = [{ name: 'A', classId: 'guerrier', level: 1 }, { name: 'B', classId: 'clerc', level: 1 }];
+  const st = E.createAssault({ rooms: [{ s: [{ id: 'glyphe', star: 1 }, null, null] }], heart: { hp: 400, max: 400, atk: 5 }, night: 1 }, heroes, 'glyph');
+  assert.equal(st.mana, undefined);
+  while (!st.events.some((e) => e.k === 'trap')) E.stepAssault(st);
+  assert.ok(st.heroes.every((h) => h.fear > 4), 'tous les héros sont effrayés');
 });

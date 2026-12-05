@@ -520,8 +520,7 @@ export function createLair(container) {
       } else if (e.k === 'loot') {
         const u = [...units.values()].find((x) => x.room === e.room && x.id === 'coffre');
         if (u) fx.burst(at(u.obj, 0.8), 0xffd36b, { count: 30, up: 3, life: 1.2 });
-      } else if (e.k === 'spell') playSpell(e);
-      else if (e.k === 'heartReached') { shake = 0.3; }
+      } else if (e.k === 'heartReached') { shake = 0.3; }
       else if (e.k === 'heartTrap') playHeartTrap(e.id);
       else if (e.k === 'end' && !e.dmWin) { fx.burst(heartPos(), 0xff2040, { count: 80, speed: 6, life: 1.5 }); shake = 0.8; if (heartObj) heartObj.visible = false; }
     }
@@ -541,21 +540,8 @@ export function createLair(container) {
     else if (e.id === 'aiguilles') { if (front) { fx.projectile(pos, at(front.obj, 0.8), 0x7ccf5a, { duration: 0.2, size: 0.12 }); fx.burst(at(front.obj, 0.8), 0x7ccf5a, { count: 16, speed: 1.5 }); } fx.burst(pos, 0x9a9a9a, { count: 10 }); }
     else if (e.id === 'givre') { fx.ring(pos, 0x9ad8ff, { radius: 2.2 }); heroGroup().forEach((h) => fx.burst(at(h.obj, 0.8), 0xcfeeff, { count: 18, speed: 1.5, up: 1, gravity: 0.3, life: 1.2 })); flash.color.set(0x9ad8ff); flash.intensity = 4; flash.position.copy(at(u.obj, 2)); }
     else if (e.id === 'braises') { for (let k = 0; k < 3; k++) setTimeout(() => fx.burst(at(u.obj, 0.3), 0xff6a10, { count: 26, speed: 2.5, up: 5, gravity: 3, life: 0.9 }), k * 110); heroGroup().forEach((h) => fx.burst(at(h.obj, 0.5), 0xff8a2a, { count: 12, up: 3, gravity: 1, life: 0.8 })); }
-    else if (e.id === 'glyphe') { fx.ring(pos, 0x4a8cff, { radius: 2 }); fx.burst(pos, 0x4a8cff, { count: 30, up: 4, gravity: 0, life: 1 }); }
+    else if (e.id === 'glyphe') { fx.ring(pos, 0x9a5cff, { radius: 2 }); fx.burst(pos, 0x4a8cff, { count: 30, up: 4, gravity: 0, life: 1 }); heroGroup().forEach((h) => fx.ring(at(h.obj, 0.05), 0x9a5cff, { radius: 1.2, life: 1.2 })); }
     shake = Math.max(shake, 0.15);
-  }
-  function playSpell(e) {
-    const hs = heroGroup();
-    if (e.id === 'eboulement') {
-      shake = 0.6;
-      for (const h of hs) for (let k = 0; k < 4; k++) setTimeout(() => fx.projectile(at(h.obj, 4.5).add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 0, 0)), at(h.obj, 0.8), 0x8a7058, { duration: 0.3, size: 0.4 }), k * 80);
-      flash.color.set(0xffc080); flash.intensity = 6;
-    } else if (e.id === 'terreur') hs.forEach((h) => fx.ring(at(h.obj, 0.05), 0x9a5cff, { radius: 1.2, life: 1.2 }));
-    else if (e.id === 'chaines') hs.forEach((h) => { fx.ring(at(h.obj, 0.05), 0x222233, { radius: 1 }); fx.burst(at(h.obj, 1), 0x444466, { count: 16, speed: 1.5 }); });
-    else if (e.id === 'frenesie') [...units.values()].filter((u) => u.room === e.room && u.kind === 'monster' && u.alive).forEach((u) => fx.burst(at(u.obj, 1), 0xff2a2a, { count: 20, up: 3, gravity: 0 }));
-    else if (e.id === 'reveil') { flash.color.set(0x7cff9a); flash.intensity = 5; }
-    else if (e.id === 'drain') hs.forEach((h) => fx.projectile(at(h.obj, 1), heartPos(), 0xc05cff, { duration: 0.8, size: 0.22 }));
-    if (hs[0]) { flash.position.copy(at(hs[0].obj, 2)); if (!flash.intensity) { flash.color.set(0xb080ff); flash.intensity = 4; } }
   }
 
   // ---------- Couche HTML : barres de vie, emplacements, nombres flottants ----------

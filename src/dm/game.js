@@ -2,8 +2,8 @@
 // main.js appelle openDungeonMaster(ctx) ; ce module gère ensuite son propre écran jusqu'au retour au menu.
 import { createLair } from '../scene/lair.js';
 import { DT, newRun, buy, reroll, place, unplace, sell, dig, digCost, repair, findCard, endNight, soulsFor,
-  createAssault, stepAssault, castSpell, assaultResult, runAssault, publishable, aiDungeon, raidHeroes, mergeAll, upgradeShop } from './engine.js';
-import { UNLOCKS, unlockState, MAX_ROOMS, SLOTS, availableSpells, hasUnlock, CARD_KIND, EGGS, nestSlots, heartRoomFor, RETIRED_UNLOCKS, SHOP_LEVELS } from './data.js';
+  createAssault, stepAssault, assaultResult, runAssault, publishable, aiDungeon, raidHeroes, mergeAll, upgradeShop } from './engine.js';
+import { UNLOCKS, unlockState, MAX_ROOMS, SLOTS, hasUnlock, CARD_KIND, EGGS, nestSlots, heartRoomFor, RETIRED_UNLOCKS, RETIRED_SPELL_UNLOCKS, SHOP_LEVELS } from './data.js';
 import { renderHome, renderHelp, renderBuild, renderAssault, patchAssault, renderNightEnd, renderRunEnd, renderUnlocks, renderRaids, renderRaidEnd, renderDiff } from './ui.js';
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
@@ -34,6 +34,15 @@ export function openDungeonMaster(ctx) {
     meta.v3 = true;
     if (meta.run) { meta.run.shopLevel = meta.run.shopLevel || Math.min(4, meta.run.tier || 1); delete meta.run.tier; delete meta.run.extra; }
     if (refund) setTimeout(() => ctx.toast(`👻 Les bestiaires sont remplacés par la boutique à niveaux : ${refund} âmes vous sont rendues.`), 600);
+  }
+  // sorts du maître retirés : âmes rendues
+  if (!meta.v4) {
+    let refund = 0;
+    for (const [id, cost] of Object.entries(RETIRED_SPELL_UNLOCKS)) if (meta.unlocks?.[id]) { refund += cost; delete meta.unlocks[id]; }
+    meta.souls = (meta.souls || 0) + refund;
+    meta.v4 = true;
+    if (meta.run) { delete meta.run.spells; delete meta.run.manaStart; }
+    if (refund) setTimeout(() => ctx.toast(`👻 Les sorts du maître sont retirés : ${refund} âmes vous sont rendues.`), 900);
   }
   meta.nest = meta.nest || [];
   const st = { view: 'home', meta, run: meta.run || null, sel: null, speed: 1, paused: false, modal: null };
@@ -141,7 +150,6 @@ export function openDungeonMaster(ctx) {
       while (acc >= DT && !s.over && n++ < 12) {
         stepAssault(s);
         lair.stepped();
-        while (st.replay && st.replay.k < st.replay.casts.length && st.replay.casts[st.replay.k].tick <= s.tick) castSpell(s, st.replay.casts[st.replay.k++].id);
         lair.play(s.events);
         s.events.length = 0;
         acc -= DT;
@@ -157,7 +165,6 @@ export function openDungeonMaster(ctx) {
     lair.onFrame(null);
     if (st.assault) lair.endAssault();
     st.assault = null;
-    st.replay = null;
   }
   function finishAssault() {
     const s = st.assault;
@@ -267,7 +274,7 @@ export function openDungeonMaster(ctx) {
     if (!target.ai && target.uid) {
       ctx.raids.report({
         v: 2, attacker: ctx.uid, attackerName: ctx.name.slice(0, 16), defender: target.uid, seed: st.raidSeed,
-        dungeon: { rooms: target.rooms, heart: target.heart, spells: target.spells || [], night: target.night || 1, heartRoom: target.heartRoom || {} },
+        dungeon: { rooms: target.rooms, heart: target.heart, night: target.night || 1, heartRoom: target.heartRoom || {} },
         heroes: chosen, dmWin: s.dmWin, depth: Math.max(0, s.cur), total: s.nRooms,
       }).catch((e) => console.warn('Rapport de raid non envoyé', e));
     }
@@ -322,9 +329,8 @@ export function openDungeonMaster(ctx) {
       if (s === 'poor') { toast('👻 Pas assez d’âmes.'); return; }
       meta.souls -= UNLOCKS[id].cost;
       meta.unlocks = { ...(meta.unlocks || {}), [id]: true };
-      // une partie en cours profite tout de suite des nouveaux sorts et de la salle du Cœur
+      // une partie en cours profite tout de suite des améliorations
       if (st.run && !st.run.over) {
-        st.run.spells = availableSpells(meta);
         if (id === 'shop2') st.run.shopDiscount = 2;
         if (id === 'heart3') { st.run.heart.max += 10; st.run.heart.hp += 10; }
       }
@@ -416,16 +422,12 @@ export function openDungeonMaster(ctx) {
       if (run.bench.length && !st.confirmFight) { st.confirmFight = true; toast(`Il reste ${run.bench.length} carte${run.bench.length > 1 ? 's' : ''} en réserve : touchez encore pour lancer la nuit.`); return; }
       st.confirmFight = false;
       st.sel = null;
-      const dungeon = { rooms: run.rooms, heart: run.heart, spells: run.spells, night: run.night, diff: run.diff, heartRoom: heartRoomFor(meta) };
-      startAssault(createAssault(dungeon, run.wave.heroes, `${run.seed}|n${run.night}`, { mana: run.manaStart }), 'night');
+      const dungeon = { rooms: run.rooms, heart: run.heart, night: run.night, diff: run.diff, heartRoom: heartRoomFor(meta) };
+      startAssault(createAssault(dungeon, run.wave.heroes, `${run.seed}|n${run.night}`), 'night');
     },
     nextNight() { st.modal = null; toBuild(true); },
     runEnd() { st.modal = 'runEnd'; render(); },
     // assaut
-    cast(el) {
-      if (!st.assault || st.paused) return;
-      if (castSpell(st.assault, el.dataset.id)) { lair.play(st.assault.events); st.assault.events.length = 0; patchAssault(ui, st); }
-    },
     speed() { st.speed = st.speed === 1 ? 2 : st.speed === 2 ? 4 : 1; render(); },
     pause() { st.paused = !st.paused; render(); },
     skip() {

@@ -10,7 +10,6 @@ export const START_ROOMS = 3;
 export const NIGHTS = 15; // survivre à 15 nuits = victoire
 export const BENCH = 6; // cartes en réserve
 export const SHOP_SIZE = 5;
-export const MANA_MAX = 10;
 
 /**
  * Monstres. hp/atk au rang ★1, cd : secondes entre deux coups. tier : niveau de boutique requis (1 à 4, voir SHOP_LEVELS).
@@ -49,7 +48,7 @@ export const TRAPS = {
   rocher: { name: 'Rocher roulant', tier: 2, cost: 5, icon: '🌑', desc: '22 dégâts au premier héros.', model: 'trap_boulder' },
   gaz: { name: 'Gaz toxique', tier: 2, cost: 5, icon: '☠️', desc: 'Tous les héros empoisonnés 6 s (2 dégâts/s).', model: 'trap_gas' },
   givre: { name: 'Piège de givre', tier: 2, cost: 4, icon: '❄️', desc: 'Tous les héros gelés 5 s : ils frappent 2× moins vite.', model: 'trap_frost' },
-  glyphe: { name: 'Glyphe de mana', tier: 3, cost: 3, icon: '🔷', desc: 'Vous rend 4 points de mana.', model: 'trap_glyph' },
+  glyphe: { name: 'Glyphe de terreur', tier: 3, cost: 3, icon: '🔷', desc: 'Effraie tous les héros : −50 % de dégâts pendant 5 s.', model: 'trap_glyph' },
   braises: { name: 'Lit de braises', tier: 3, cost: 5, icon: '♨️', desc: 'Tous les héros brûlés 7 s : 2 dégâts/s et +30 % de dégâts subis.', model: 'trap_embers' },
 };
 
@@ -68,15 +67,6 @@ export const STAR_MULT = [0, 1, 1.8, 3.2]; // ★1, ★2, ★3
 export const sellValue = (c) => Math.max(1, Math.floor((cardDef(c.id)?.cost || 1) * 3 ** ((c.star || 1) - 1) / 2));
 
 /** Sorts du maître : lancés pendant l'assaut sur la salle où se trouvent les héros. */
-export const SPELLS = {
-  eboulement: { name: 'Éboulement', icon: '☄️', mana: 4, desc: '10 dégâts à tous les héros.' },
-  terreur: { name: 'Terreur', icon: '😱', mana: 3, desc: 'Héros : −50 % de dégâts pendant 5 s.' },
-  reveil: { name: 'Réveil des morts', icon: '💀', mana: 5, desc: 'Relève les monstres tombés de la salle.', unlock: 'sp_reveil' },
-  chaines: { name: 'Chaînes d’ombre', icon: '⛓️', mana: 3, desc: 'Immobilise les héros 2,5 s.', unlock: 'sp_chaines' },
-  frenesie: { name: 'Frénésie', icon: '💢', mana: 4, desc: 'Monstres de la salle : frappent 2× plus vite 6 s.', unlock: 'sp_frenesie' },
-  drain: { name: 'Drain d’âme', icon: '👻', mana: 6, desc: '8 dégâts à chaque héros, soigne le Cœur d’autant.', unlock: 'sp_drain' },
-};
-export const BASE_SPELLS = ['eboulement', 'terreur'];
 
 /** Héros attaquants (modèles de heroes.glb). */
 export const HEROES = {
@@ -92,10 +82,6 @@ export const CHAMPION_TITLES = ['le Hardi', 'la Lame', 'le Juste', 'l’Inflexib
 /** Améliorations permanentes achetées avec les âmes (gagnées à chaque partie, même perdue). */
 export const UNLOCKS = {
   // Sorts
-  sp_chaines: { group: 'spells', name: 'Chaînes d’ombre', icon: '⛓️', cost: 5, desc: 'Nouveau sort : immobilise les héros.' },
-  sp_reveil: { group: 'spells', name: 'Réveil des morts', icon: '💀', cost: 8, req: 'sp_chaines', desc: 'Nouveau sort : relève les monstres tombés.' },
-  sp_frenesie: { group: 'spells', name: 'Frénésie', icon: '💢', cost: 8, desc: 'Nouveau sort : les monstres frappent 2× plus vite.' },
-  sp_drain: { group: 'spells', name: 'Drain d’âme', icon: '👻', cost: 14, req: 'sp_frenesie', desc: 'Nouveau sort : blesse les héros et soigne le Cœur.' },
   // Salle du Cœur (la salle finale) : le Cœur, ses pièges et le nid des œufs de boss
   heart1: { group: 'heart', name: 'Cœur robuste', icon: '❤️', cost: 4, desc: 'Le Cœur a +15 PV.' },
   heart2: { group: 'heart', name: 'Cœur de pierre', icon: '❤️', cost: 10, req: 'heart1', desc: 'Le Cœur a encore +15 PV et frappe plus fort.' },
@@ -111,13 +97,14 @@ export const UNLOCKS = {
   gold1: { group: 'eco', name: 'Trésor caché', icon: '💰', cost: 5, desc: '+3 or au début de chaque partie.' },
   gold2: { group: 'eco', name: 'Dîme des ténèbres', icon: '💰', cost: 12, req: 'gold1', desc: '+1 or de revenu à chaque nuit.' },
   room1: { group: 'eco', name: 'Fouisseurs', icon: '⛏️', cost: 9, desc: 'Une salle de plus au départ.' },
-  mana1: { group: 'eco', name: 'Puits de mana', icon: '🔷', cost: 7, desc: '+2 mana au début de chaque nuit.' },
   shop1: { group: 'eco', name: 'Marchand d’ombres', icon: '🛒', cost: 8, desc: 'Une carte de plus à la boutique.' },
   shop2: { group: 'eco', name: 'Guilde des marchands', icon: '🛒', cost: 10, desc: 'Améliorer la boutique coûte 2 or de moins.' },
 };
-export const UNLOCK_GROUPS = { heart: 'Salle du Cœur', spells: 'Sorts', eco: 'Économie' };
+export const UNLOCK_GROUPS = { heart: 'Salle du Cœur', eco: 'Économie' };
 /** Anciens déblocages (bestiaires, monstres) remplacés par la boutique à niveaux : remboursés. */
 export const RETIRED_UNLOCKS = { tier2: 6, tier3: 14, tier4: 26, m_araignee: 4, m_mimique: 7, m_myconide: 6, m_gargouille: 10, m_diablotin: 10, m_oeil_neant: 16 };
+/** Sorts du maître (retirés) : âmes rendues. */
+export const RETIRED_SPELL_UNLOCKS = { sp_chaines: 5, sp_reveil: 8, sp_frenesie: 8, sp_drain: 14, mana1: 7 };
 
 /** Niveaux de boutique (pendant une partie seulement) : chaque niveau ouvre de nouvelles cartes (tier). */
 export const SHOP_LEVELS = [
@@ -151,9 +138,6 @@ export function unlockState(meta, id) {
   if (hasUnlock(meta, id)) return 'owned';
   if (u.req && !hasUnlock(meta, u.req)) return 'locked';
   return (meta?.souls || 0) >= u.cost ? 'buyable' : 'poor';
-}
-export function availableSpells(meta) {
-  return Object.entries(SPELLS).filter(([, s]) => !s.unlock || hasUnlock(meta, s.unlock)).map(([id]) => id);
 }
 
 /** Difficulté choisie au début de la partie : force des héros et âmes gagnées. */

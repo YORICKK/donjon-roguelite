@@ -2,17 +2,16 @@
 import { esc } from '../ui/dom.js';
 import { portrait } from '../ui/common.js';
 import {
-  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, SPELLS, HEROES, UNLOCKS, unlockState, NIGHTS, BENCH, MAX_ROOMS, MANA_MAX,
+  MONSTERS, TRAPS, OBJECTS, DIFFS, CARD_KIND, cardDef, sellValue, HEROES, UNLOCKS, unlockState, NIGHTS, BENCH, MAX_ROOMS,
   UNLOCK_GROUPS, SHOP_LEVELS, EGGS, nestSlots,
 } from './data.js';
-import { canCast, digCost, incomeFor, rerollCost, REPAIR, shopUpgradeCost } from './engine.js';
+import { digCost, incomeFor, rerollCost, REPAIR, shopUpgradeCost } from './engine.js';
 
 // Vignettes rendues depuis les modèles Blender du jeu (tools/thumbs.mjs -> public/icons/dm)
 const ART_DIR = `${import.meta.env?.BASE_URL ?? '/'}icons/dm/`;
 const UNLOCK_ART = {
-  heart1: 'heart', heart2: 'heart', heart3: 'heart', gold1: 'gold', gold2: 'gold', room1: 'ladder', mana1: 'glyphe', shop1: 'coffre', shop2: 'coffre',
+  heart1: 'heart', heart2: 'heart', heart3: 'heart', gold1: 'gold', gold2: 'gold', room1: 'ladder', shop1: 'coffre', shop2: 'coffre',
   hr_pics: 'pics', hr_venin: 'aiguilles', hr_givre: 'givre', hr_feu: 'braises', nest1: 'egg_araignee', nest2: 'egg_behemoth', nest3: 'egg_wyrm',
-  sp_chaines: 'sp_chaines', sp_reveil: 'sp_reveil', sp_frenesie: 'sp_frenesie', sp_drain: 'sp_drain',
 };
 const DIFF_ART = { apprenti: 'rat_geant', maitre: 'ogre', cauchemar: 'demon_lave' };
 const art = (key, cls = '') => `<img class="dm-art ${cls}" src="${ART_DIR}${key}.webp" alt="" draggable="false">`;
@@ -86,7 +85,6 @@ export function renderHelp() {
       <li><b>Entre deux nuits</b>, achetez des cartes à la boutique 💰 et posez-les dans les salles (touchez une carte, puis un emplacement).</li>
       <li><b>Trois cartes identiques fusionnent</b> en une carte plus forte : ★ → ★★ → ★★★.</li>
       <li><b>Pièges</b> 🗡️ : ils frappent quand les héros entrent dans la salle. <b>Objets</b> 🏮 : ils renforcent la salle.</li>
-      <li><b>Pendant l’assaut</b>, lancez vos sorts avec la mana 🔷 : ils visent la salle où se trouvent les héros.</li>
       <li>⛏️ <b>Creusez</b> de nouvelles salles pour allonger le chemin des héros.</li>
       <li>Les héros vaincus peuvent être <b>capturés</b> : envoyez-les en <b>raid</b> contre les donjons des autres joueurs.</li>
       <li>🛒 <b>Améliorez la boutique</b> avec votre or (4 niveaux) : chaque niveau met en vente des monstres, pièges et objets plus puissants, jusqu’à la fin de la partie.</li>
@@ -176,11 +174,6 @@ export function renderBuild(st) {
 export function renderAssault(st) {
   const s = st.assault;
   const raid = st.mode === 'raid' || st.mode === 'report';
-  const spells = raid ? '' : s.spells.map((id) => {
-    const sp = SPELLS[id];
-    return `<button class="dm-spell" data-act="cast" data-id="${id}" ${canCast(s, id) ? '' : 'disabled'} title="${esc(sp.desc)}">
-      ${art(`sp_${id}`, 'ic')}<span class="nm">${esc(sp.name)}</span><span class="mn">🔷${sp.mana}</span></button>`;
-  }).join('');
   const title = st.mode === 'raid' ? `🗡️ Raid sur « ${esc(st.raidTarget?.name || '?')} »` : st.mode === 'report' ? `🛡️ Raid de ${esc(st.report?.attackerName || '?')}` : `🌙 Nuit ${st.run.night}/${NIGHTS}`;
   return `
   <div class="dm-top">
@@ -190,8 +183,6 @@ export function renderAssault(st) {
     <button class="small ghost" data-act="pause">${st.paused ? '▶' : '⏸'}</button>
     ${raid ? '<button class="small ghost" data-act="skip">⏭</button>' : ''}
   </div>
-  ${raid ? '' : `<div class="dm-mana"><span>🔷</span><div class="bar"><i data-mana style="width:${(100 * s.mana) / MANA_MAX}%"></i></div><b data-mana-n>${Math.floor(s.mana)}</b></div>`}
-  <div class="dm-spells">${spells}</div>
   <ul class="dm-log" data-log>${s.log.slice(-3).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
   ${st.paused ? '<div class="dm-paused">⏸ Pause</div>' : ''}`;
 }
@@ -199,11 +190,6 @@ export function renderAssault(st) {
 /** Mise à jour légère pendant l'assaut (sans tout redessiner). */
 export function patchAssault(root, st) {
   const s = st.assault;
-  const bar = root.querySelector('[data-mana]');
-  if (bar) bar.style.width = `${(100 * s.mana) / MANA_MAX}%`;
-  const n = root.querySelector('[data-mana-n]');
-  if (n) n.textContent = Math.floor(s.mana);
-  root.querySelectorAll('.dm-spell').forEach((b) => { b.disabled = !canCast(s, b.dataset.id); });
   const log = root.querySelector('[data-log]');
   const key = s.log.length + (s.log[s.log.length - 1] || '');
   if (log && log.dataset.key !== key) {

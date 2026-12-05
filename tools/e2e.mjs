@@ -154,7 +154,7 @@ await step('Maître du donjon : difficulté, boutique, pose, nuit jouée, grimoi
   await click(p, '[data-act="buy"][data-i="0"]');
   await click(p, '.lair-slot.empty');
   await click(p, '[data-act="fight"]');
-  await p.waitForSelector('.dm-spell');
+  await p.waitForSelector('[data-act="speed"]');
   await click(p, '[data-act="speed"]');
   await click(p, '[data-act="speed"]');
   await p.waitForSelector('[data-act="nextNight"], [data-act="runEnd"]', { timeout: 90000 });
