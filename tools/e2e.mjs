@@ -22,14 +22,15 @@ const errors = [];
 const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true }); // téléphone en paysage
 let failed = false;
 
-async function openPage(name) {
+async function openPage(name, mode = 'crawler') {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`[${name}] ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${name}] ${m.text()}`); });
   await page.goto(URL);
   await page.fill('#pseudo', name);
   await page.press('#pseudo', 'Enter');
-  await page.waitForSelector('[data-action="solo"]');
+  await page.waitForSelector('.mode-cards');
+  if (mode === 'crawler') { await page.click('[data-action="crawler"]'); await page.waitForSelector('[data-action="solo"]'); }
   return page;
 }
 
@@ -146,7 +147,7 @@ await step('Défi du jour : salon en mode infini avec le pacte du jour', async (
 });
 
 await step('Maître du donjon : difficulté, boutique, pose, nuit jouée, grimoire, raids', async () => {
-  const p = await openPage('Maitre');
+  const p = await openPage('Maitre', 'dm');
   await click(p, '[data-action="dm"]');
   await click(p, '[data-act="newRun"]');
   await click(p, '[data-act="diff"][data-id="apprenti"]');
@@ -168,7 +169,7 @@ await step('Maître du donjon : difficulté, boutique, pose, nuit jouée, grimoi
   await p.waitForSelector('.raid-target');
   await click(p, '[data-act="home"]');
   await click(p, '[data-act="quit"]');
-  await p.waitForSelector('[data-action="endless"]');
+  await p.waitForSelector('.mode-cards'); // retour à l'écran de choix du mode
 });
 
 await step('Multijoueur à 2 onglets : créer, rejoindre, prêts, lancer', async () => {

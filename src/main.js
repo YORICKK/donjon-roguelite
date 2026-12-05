@@ -15,7 +15,7 @@ import { ENEMIES, INTENTS } from './data/events.js';
 import { STATUS } from './data/run.js';
 import { esc } from './ui/dom.js';
 import { toast } from './ui/dom.js';
-import { renderName, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel, renderSanctuary } from './ui/views.js';
+import { renderName, renderModes, renderMenu, renderInventory, renderLeaderboard, renderLobby, renderGame, currentWheel, renderSanctuary } from './ui/views.js';
 import { openDungeonMaster } from './dm/game.js';
 import { TALENTS, talentState, talentSum, GRIMOIRE_COST, grimoireLocked, shardsFor } from './data/meta.js';
 import { pactSum } from './data/relics.js';
@@ -45,7 +45,7 @@ if (new URLSearchParams(location.search).has('fps')) {
 }
 
 const app = {
-  screen: 'name', // name | menu | inventory | lobby
+  screen: 'name', // name | modes | menu | inventory | lobby
   name: localStorage.getItem('donjon:name') || '',
   auto: localStorage.getItem('donjon:auto') === '1', // mode auto : le jeu vote pour vous
   uid: null,
@@ -75,6 +75,7 @@ function render() {
   }
   let html;
   if (app.screen === 'name') html = renderName(app, pendingRoom);
+  else if (app.screen === 'modes') html = renderModes(app);
   else if (app.screen === 'menu') html = renderMenu(app);
   else if (app.screen === 'inventory') html = renderInventory(app);
   else if (app.screen === 'leaderboard') html = renderLeaderboard(app);
@@ -621,7 +622,7 @@ const actions = {
     openDungeonMaster({
       profile: app.profile, uid: app.uid, name: app.name, raids, toast,
       save: () => Promise.resolve(profiles.save(app.uid, app.profile)).catch((e) => console.warn(e)),
-      exit: () => { scene.setPaused(false); app.screen = 'menu'; render(); },
+      exit: () => { scene.setPaused(false); app.screen = 'modes'; render(); },
     });
   },
   // ---------- Sanctuaire ----------
@@ -666,6 +667,8 @@ const actions = {
     if (app.screen === 'leaderboard') render();
   },
   menu() { app.screen = 'menu'; render(); },
+  crawler() { app.screen = 'menu'; render(); },
+  modes() { app.screen = 'modes'; render(); },
   logout() { app.screen = 'name'; render(); },
   /** Connexion Google : lie le compte invité (même progression) ou bascule sur un compte existant (fusion). */
   async google() {
@@ -691,7 +694,7 @@ const actions = {
     const name = (typed || profile?.name || app.name || res.displayName?.split(' ')[0] || 'Aventurier').slice(0, 16);
     profile = { ...(profile || emptyProfile(name)), name };
     await profiles.save(res.uid, profile);
-    Object.assign(app, { uid: res.uid, name, profile, account: res, cachedProfile: profile, screen: 'menu' });
+    Object.assign(app, { uid: res.uid, name, profile, account: res, cachedProfile: profile, screen: pendingRoom ? 'menu' : 'modes' });
     localStorage.setItem('donjon:name', name);
     render();
     if (pendingRoom) enterLobby(multiLobbies, pendingRoom.toUpperCase(), false);
@@ -852,7 +855,7 @@ ui.addEventListener('submit', async (e) => {
       app.profile = (await profiles.load(app.uid)) || emptyProfile(name);
       app.account = (await profiles.account?.()) || null;
       if (app.profile.name !== name) { app.profile.name = name; profiles.save(app.uid, app.profile); }
-      app.screen = 'menu';
+      app.screen = pendingRoom ? 'menu' : 'modes'; // une invitation mène directement au salon
     } catch (err) {
       console.error(err);
       toast('Connexion impossible : ' + err.message);

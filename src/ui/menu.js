@@ -23,6 +23,27 @@ export function renderName(app, pendingRoom) {
   </div></div>`;
 }
 
+// ---------- Choix du mode ----------
+export function renderModes(app) {
+  return `
+  <div class="screen"><div class="panel ornate menu modes">
+    ${strip()}
+    <h1>Donjon <br>Roguelite</h1>
+    <p>Bienvenue, <b>${esc(app.name)}</b>. À quoi voulez-vous jouer ?</p>
+    <div class="mode-cards">
+      <button class="mode-card crawler" data-action="crawler">
+        <span class="mode-ico">⚔️</span><b>Donjon crawler</b>
+        <span class="small">Incarnez un héros et descendez salle après salle : roues de compétences, butin et boss, seul ou entre amis. Mode infini, défi du jour, campagne.</span>
+      </button>
+      <button class="mode-card dm-btn" data-action="dm">
+        <span class="mode-ico">🏰</span><b>Maître du donjon</b>
+        <span class="small">Changez de camp : creusez votre repaire, posez monstres et pièges, protégez le Cœur nuit après nuit, puis lancez des raids sur les donjons des autres joueurs.</span>
+      </button>
+    </div>
+    <button class="ghost small" data-action="logout">Changer de pseudo</button>
+  </div></div>`;
+}
+
 // ---------- Menu ----------
 export function renderMenu(app) {
   const inv = Object.values(app.profile.inventory || {}).reduce((a, b) => a + b, 0);
@@ -42,12 +63,11 @@ export function renderMenu(app) {
       <input name="code" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" enterkeyhint="go" style="text-transform:uppercase;letter-spacing:0.2em;text-align:center" required />
       <button>Rejoindre</button>
     </form>
-    <button class="dm-btn" data-action="dm">🏰 Maître du donjon<br><span class="small">Arrêtez les héros · raids entre joueurs</span></button>
     <button class="sanct-btn" data-action="sanctuary">🕯️ Sanctuaire · 💎 ${app.profile.shards || 0}</button>
     <button data-action="inventory">🎒 Inventaire (${inv})</button>
     <div class="row"><button data-action="leaderboard">🏆 Classement infini</button><button data-action="dailyBoard">🗓️ Classement du jour</button></div>
     ${accountBlock(app, 'menu')}
-    <button class="ghost small" data-action="logout">Changer de pseudo</button>
+    <button class="ghost small" data-action="modes">← Changer de mode</button>
     ${online ? '' : '<p class="muted small">Mode local : le multijoueur marche entre onglets de ce navigateur.</p>'}
     </div>
   </div></div>`;
