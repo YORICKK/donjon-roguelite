@@ -3,7 +3,7 @@
 import { createLair } from '../scene/lair.js';
 import { DT, newRun, buy, reroll, place, unplace, sell, dig, digCost, repair, findCard, endNight, soulsFor,
   createAssault, stepAssault, assaultResult, runAssault, publishable, aiDungeon, raidHeroes, mergeAll, upgradeShop } from './engine.js';
-import { UNLOCKS, unlockState, MAX_ROOMS, SLOTS, hasUnlock, CARD_KIND, EGGS, nestSlots, heartRoomFor, RETIRED_UNLOCKS, RETIRED_SPELL_UNLOCKS, SHOP_LEVELS } from './data.js';
+import { cardDef, UNLOCKS, unlockState, MAX_ROOMS, SLOTS, hasUnlock, CARD_KIND, EGGS, nestSlots, heartRoomFor, RETIRED_UNLOCKS, RETIRED_SPELL_UNLOCKS, SHOP_LEVELS } from './data.js';
 import { renderHome, renderHelp, renderBuild, renderAssault, patchAssault, renderNightEnd, renderRunEnd, renderUnlocks, renderRaids, renderRaidEnd, renderDiff } from './ui.js';
 
 // ?turbo : mode caché pour le bot de test, la nuit se résout en quelques images (pas d'effets visuels).
@@ -48,6 +48,8 @@ export function openDungeonMaster(ctx) {
   }
   meta.nest = meta.nest || [];
   const st = { view: 'home', meta, run: meta.run || null, sel: null, speed: 1, paused: false, modal: null };
+  // turbo : le bot lit l'état de la partie (lecture seule, il joue toujours par les boutons)
+  if (TURBO) window.__dm = { get run() { return st.run && JSON.parse(JSON.stringify(st.run)); }, cardDef, kind: CARD_KIND };
   let saveTimer = null;
   const save = (now = false) => {
     meta.run = st.run && !st.run.over ? st.run : null;
