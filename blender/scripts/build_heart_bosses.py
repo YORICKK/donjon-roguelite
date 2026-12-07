@@ -1,6 +1,7 @@
 # Boss gardiens de la salle du Cœur (Maître du donjon), éclos des œufs : même style organique que les ennemis.
 # Usage dans Blender : exec de stylize_lib.py, build_enemies_stylized.py, build_new_monsters.py, puis de ce fichier ;
-# build_bosses().  Chaque boss part d'un squelette existant (mêmes articulations, donc mêmes animations de anim.js).
+# build_bosses(). Le Wyrm du néant est dans build_dragon_bosses.py ; les attributs ajoutés ensuite dans build_boss_accents.py.
+# Chaque boss part d'un squelette existant (mêmes articulations, donc mêmes animations de anim.js).
 import bpy, math
 from mathutils import Vector
 
@@ -22,10 +23,10 @@ def boss_mats():
     ensure_mat('C_BehemothDark', (0.15, 0.1, 0.08), 0.75)
     ensure_mat('C_BehemothPlate', (0.33, 0.33, 0.36), 0.85)
     ensure_mat('C_LavaGlow', (1.0, 0.42, 0.06), 0.4, glow=3.0)
-    ensure_mat('C_WyrmScale', (0.17, 0.08, 0.26), 0.5)
-    ensure_mat('C_WyrmDark', (0.07, 0.03, 0.1), 0.55)
-    ensure_mat('C_WyrmBelly', (0.42, 0.28, 0.5), 0.6)
-    ensure_mat('C_WyrmMembrane', (0.3, 0.1, 0.36), 0.6)
+    ensure_mat('C_WyrmScale', (0.1, 0.045, 0.16), 0.45)
+    ensure_mat('C_WyrmDark', (0.035, 0.015, 0.05), 0.5)
+    ensure_mat('C_WyrmBelly', (0.32, 0.2, 0.4), 0.6)
+    ensure_mat('C_WyrmMembrane', (0.2, 0.06, 0.28), 0.6)
     ensure_mat('C_WyrmGlow', (0.62, 0.28, 1.0), 0.3, glow=3.0)
 
 
@@ -130,71 +131,7 @@ def behemoth():
     put(rig, 'tail', m)
 
 
-# ------------------------------------------------------------------ Wyrm du néant : dragon d'ombre aux veines violettes
-@boss
-def wyrm():
-    rig = clone_rig('pet_dragon', 'enemy_wyrm', 82.0, 1.0, over={
-        'body': (0, 0.0, 0.5), 'head': (0, -0.42, 0.22), 'tail': (0, 0.42, 0.0),
-        'leg_FL': (0.14, -0.24, -0.1), 'leg_FR': (-0.14, -0.24, -0.1), 'leg_BL': (0.15, 0.24, -0.08), 'leg_BR': (-0.15, 0.24, -0.08),
-        'wing_L': (0.12, -0.14, 0.14), 'wing_R': (-0.12, -0.14, 0.14)})
-    to_enemies(rig)
-    S, D, B, G = 'C_WyrmScale', 'C_WyrmDark', 'C_WyrmBelly', 'C_WyrmGlow'
-    m = Mesh()
-    m.blob(S, (0, 0.04, 0.0), (0.21, 0.42, 0.19), u=24, v=16)
-    m.blob(S, (0, -0.22, 0.07), (0.2, 0.2, 0.2), u=20, v=12)  # poitrail
-    for i in range(6):  # plaques ventrales
-        y = -0.3 + i * 0.12
-        m.blob(B, (0, y, -0.17 + abs(i - 2) * 0.012), (0.13, 0.06, 0.035), u=12, v=6)
-    for i in range(7):  # crête dorsale
-        y = -0.3 + i * 0.11
-        m.cone(D, (0, y, 0.18 - abs(i - 2) * 0.012), (0, y + 0.05, 0.31 - i * 0.015), 0.04, segs=5)
-    for s in (1, -1):  # veines du néant
-        m.curve([(s * 0.2, -0.28, 0.02, 0.012), (s * 0.21, -0.1, -0.03, 0.01), (s * 0.19, 0.08, 0.02, 0.009), (s * 0.16, 0.25, -0.03, 0.006)], G, n=12, segs=6)
-    put(rig, 'body', m)
-    m = Mesh()  # cou + tête allongée, gueule entrouverte et lumineuse
-    m.curve([(0, 0.3, -0.3, 0.11), (0, 0.18, -0.17, 0.09), (0, 0.06, -0.06, 0.075), (0, 0.0, 0.0, 0.08)], S, n=14, segs=14)
-    for i in range(3):
-        m.cone(D, (0, 0.22 - i * 0.08, -0.15 + i * 0.07), (0, 0.27 - i * 0.08, -0.08 + i * 0.07), 0.025, segs=5)
-    m.blob(S, (0, -0.03, 0.04), (0.11, 0.12, 0.1), u=18, v=12)
-    m.blob(S, (0, -0.2, 0.02), (0.075, 0.15, 0.055), u=16, v=10,
-           deform=lambda c: Vector((c.x * (1 - 0.35 * max(0, -c.y / 0.15)), c.y, c.z)))
-    m.blob(D, (0, -0.17, -0.07), (0.065, 0.13, 0.028), u=14, v=8)  # mâchoire
-    m.blob(G, (0, -0.16, -0.035), (0.05, 0.11, 0.016), u=12, v=6)  # gueule
-    for s in (1, -1):
-        m.blob('C_Void', (s * 0.025, -0.33, 0.04), (0.01, 0.008, 0.006), u=6, v=4)
-        eye(m, (s * 0.065, -0.1, 0.085), 0.024, 'C_VoidIris', look=(s * 0.45, -0.85, 0), lid=S, lid_angle=-28)
-        m.cone('C_BoneDark', (s * 0.06, 0.0, 0.1), (s * 0.13, 0.25, 0.2), 0.034, segs=8, bend=(s * 0.02, 0, 0.06))  # cornes
-        m.cone('C_BoneDark', (s * 0.09, 0.03, 0.04), (s * 0.18, 0.13, 0.06), 0.02, segs=5)
-        for t in range(3):
-            y = -0.27 + t * 0.05
-            m.cone('C_Bone', (s * 0.04, y, -0.03), (s * 0.04, y, -0.06), 0.007, segs=4)
-    put(rig, 'head', m)
-    for k in ('leg_FL', 'leg_FR', 'leg_BL', 'leg_BR'):
-        g = rig.ground(k)
-        back = k[4] == 'B'
-        m = Mesh()
-        m.blob(S, (0, 0, -0.02), (0.085, 0.1, 0.12), u=14, v=10)
-        ctrl = [(0, 0, -0.04, 0.07), (0, -0.05 if back else 0.03, g * 0.5, 0.055), (0, 0.04 if back else 0, g * 0.85, 0.04), (0, 0, g + 0.03, 0.04)]
-        m.curve(ctrl, S, n=12, segs=10)
-        m.blob(D, (0, -0.03, g + 0.025), (0.055, 0.07, 0.03), u=10, v=6)
-        for i in (-1, 0, 1):
-            m.cone('C_Bone', (i * 0.025, -0.08, g + 0.03), (i * 0.035, -0.13, g + 0.003), 0.011, segs=5, bend=(0, -0.005, 0.01))
-        put(rig, k, m)
-    m = Mesh()  # queue longue à piquants, cristal du néant au bout
-    ctrl = [(0, 0, 0, 0.09), (0.03, 0.2, -0.12, 0.065), (0.13, 0.42, -0.22, 0.045), (0.24, 0.62, -0.26, 0.028), (0.3, 0.74, -0.22, 0.016)]
-    m.curve(ctrl, S, n=26, segs=12)
-    pts, rad = spline(ctrl, 12)
-    for i in range(1, 11):
-        p = pts[i]
-        m.cone(D, (p.x, p.y, p.z + rad[i] * 0.8), (p.x, p.y + 0.03, p.z + rad[i] * 0.8 + 0.05 - i * 0.003), rad[i] * 0.45 + 0.006, segs=5)
-    tip = pts[-1]
-    m.crystal(G, tip, tip + Vector((0.04, 0.1, 0.05)), 0.035, sides=5)
-    put(rig, 'tail', m)
-    for side in ('wing_L', 'wing_R'):
-        s = 1 if side.endswith('L') else -1
-        m = Mesh()
-        wing(m, s, 'C_WyrmMembrane', S, span=0.8, up=0.5, back=0.16, claw='C_Bone')
-        put(rig, side, m)
+# Wyrm du néant : voir build_dragon_bosses.py (grand dragon à part, distinct du dragonnet).
 
 
 def build_bosses(ids=None):

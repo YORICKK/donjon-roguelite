@@ -655,8 +655,10 @@ export function createLair(container) {
   board.add(heartDeco);
   const HEART_TRAP_MODEL = { hr_pics: 'trap_spikes', hr_venin: 'trap_needles', hr_givre: 'trap_frost', hr_feu: 'trap_embers' };
   const EGG_MODEL = { egg_araignee: 'egg_spider', egg_behemoth: 'egg_behemoth', egg_wyrm: 'egg_wyrm' };
-  const BOSS_SCALE = { reine_araignee: 1.9, behemoth: 1.6, wyrm: 1.5 };
-  const BOSS_SPOT = [[-0.45, 0.5], [0.3, -0.95], [-1.25, -0.55]]; // (x vers le Cœur, z)
+  const BOSS_SCALE = { reine_araignee: 1.9, behemoth: 1.6, wyrm: 1.35 };
+  // Emplacements (x vers le Cœur, z) : le plus grand boss au fond, les autres devant, côte à côte, sans se masquer.
+  const BOSS_SIZE = { wyrm: 3, behemoth: 2, reine_araignee: 1 };
+  const BOSS_SPOT = [[-0.8, -1.0], [0.3, 0.55], [-2.45, 0.5]];
   const EGG_SPOT = [[2.45, 0.9], [2.55, -0.85], [-2.3, -1.2]];
   let eggs = [];
   function setHeart(h, room) {
@@ -673,10 +675,13 @@ export function createLair(container) {
     heartDeco.clear();
     eggs = [];
     const c = cellInfo(Math.min(nRooms, MAX_ROOMS));
-    (heartRoom.bosses || []).slice(0, 3).forEach((id, k) => {
+    const bosses = (heartRoom.bosses || []).slice(0, 3);
+    const rank = bosses.map((_, k) => k).sort((a, b) => (BOSS_SIZE[bosses[b]] || 0) - (BOSS_SIZE[bosses[a]] || 0) || a - b);
+    bosses.forEach((id, k) => {
       const u = makeMonster(id, 1);
       u.base = (BOSS_SCALE[id] || 1.5) * 0.95;
-      const pos = new THREE.Vector3(c.x + c.dir * BOSS_SPOT[k][0], c.y, BOSS_SPOT[k][1]);
+      const spot = BOSS_SPOT[rank.indexOf(k)];
+      const pos = new THREE.Vector3(c.x + c.dir * spot[0], c.y, spot[1]);
       u.obj.rotation.y = -c.dir * Math.PI / 2 + c.dir * 0.35;
       u.obj.position.copy(pos);
       board.add(u.obj);
