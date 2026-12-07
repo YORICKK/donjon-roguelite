@@ -5,6 +5,7 @@
 // lair.glb (Cœur, pièges, brasero, échelle, porte, or).
 import * as THREE from 'three';
 import { loadKit, tintKit, cloneModel, applyShinyLook, seeded } from './kit.js';
+import { createGlowMaterial, buildGlowPoints, createFakeLights } from './ambience.js';
 import { Animator } from './anim.js';
 import { Fx } from './fx.js';
 import { ENEMIES } from '../data/events.js';
@@ -148,6 +149,14 @@ export function createLair(container) {
   const actors = new THREE.Group(); // héros
   scene.add(world, board, actors);
   const fx = new Fx(scene);
+  // flammes des torches : sprites animés, un seul appel de dessin pour tout le repaire
+  const glowMat = createGlowMaterial();
+  glowMat.uniforms.uFogNear.value = 900;
+  glowMat.uniforms.uFogFar.value = 1000;
+  // flaques de lumière des torches sur les murs (calculées dans le shader, aucune vraie lumière en plus)
+  const torchFx = createFakeLights(isTouch ? 6 : 8);
+  let torchSrc = [];
+  const torchFocus = new THREE.Vector3();
 
   const rockMat = new THREE.MeshStandardMaterial({ map: rockTexture(), roughness: 1 });
   rockMat.map.repeat.set(0.25, 0.25);
@@ -169,6 +178,7 @@ export function createLair(container) {
     const off = (insetBottom - insetTop) / 2;
     camera.setViewOffset(w, h, 0, off, w, h);
     camera.updateProjectionMatrix();
+    glowMat.uniforms.uScale.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan((camera.fov * Math.PI) / 360));
     view.visibleFrac = visible / h;
     view.w = w; view.h = h;
   }
@@ -227,6 +237,8 @@ export function createLair(container) {
     kit = k;
     Object.assign(kit.pieces, l.pieces);
     tintKit(kit, { wall: '#4a3c33', floor: '#4a3e34' });
+    // matériau « Baked » exclu : partagé avec le donjon, qui y branche ses propres torches
+    for (const m of Object.values(kit.materials)) if (m.isMeshStandardMaterial && m.name !== 'Baked') torchFx.patch(m, false);
     kit.materials.M_Stone?.color.multiplyScalar(0.5); // murs du fond plus sombres : les personnages ressortent
     kit.materials.M_StoneFloor?.color.multiplyScalar(0.85);
     if (nRooms) { built = -1; buildWorld(nRooms); syncBoard(true); }
@@ -252,6 +264,8 @@ export function createLair(container) {
     const heartCell = Math.min(n, MAX_ROOMS);
     depthFloors = Math.floor(heartCell / COLS) + 1;
     const rnd = seeded(17);
+    const glows = [];
+    torchSrc = [];
     // fond : roche sombre derrière tout, ciel au-dessus de la surface
     const back = box(SHAFT_X * 2 + 60, FLOORS * FLOOR_H + 30, 0.2, backMat, 0, -FLOORS * FLOOR_H / 2 - 10, -2.1);
     back.material.map.repeat.set(12, 8);
@@ -300,7 +314,13 @@ export function createLair(container) {
         if (w) { w.position.set(c.x + x, c.y, -1.75); w.scale.y = ROOM_H / 4; world.add(w); }
       }
       const torch = piece('torch');
-      if (torch) { torch.position.set(c.x + (i === heartCell ? -2 : 0), c.y + 2.1, -1.45); torch.rotation.y = Math.PI; world.add(torch); }
+      if (torch) {
+        const tx = c.x + (i === heartCell ? -2 : 0);
+        torch.position.set(tx, c.y + 2.1, -1.45); torch.rotation.y = Math.PI; world.add(torch);
+        glows.push({ pos: [tx, c.y + 2.9, -1.09], color: 0xff9944, size: 0.62, kind: 1, phase: i * 2.3 }, { pos: [tx, c.y + 2.88, -1.09], color: 0xff9944, size: 2.6, kind: 0, phase: i * 2.3 });
+        for (let k = 0; k < 2; k++) glows.push({ pos: [tx, c.y + 2.98, -1.09], color: 0xff9944, size: 0.05, kind: 2, phase: i * 7 + k * 19 });
+        torchSrc.push({ pos: new THREE.Vector3(tx, c.y + 2.75, -0.85), color: new THREE.Color(0xff9944), range: 4.5, intensity: 1.4, phase: i * 2.3, d: 0 });
+      }
       // un peu de décor contre le mur
       const props = ['barrel', 'crate', 'bones', 'banner', 'rubble'];
       if (i !== heartCell && rnd() < 0.8) {
@@ -324,6 +344,7 @@ export function createLair(container) {
         }
       }
     }
+    if (glows.length) world.add(buildGlowPoints(glows, glowMat));
     // puits : roche autour, échelles là où les héros descendent
     for (const side of [-1, 1]) {
       const sx = side * SHAFT_X;
@@ -812,9 +833,15 @@ export function createLair(container) {
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake * 0.6; shake = Math.max(0, shake - dt * 1.6); }
     camera.lookAt(view.x, view.y, 0);
     fx.update(dt);
+    glowMat.uniforms.uTime.value = t;
+    torchFocus.set(view.x, view.y, 0);
+    for (const s of torchSrc) s.d = s.pos.distanceToSquared(torchFocus);
+    torchSrc.sort((a, b) => a.d - b.d);
+    torchFx.set(torchSrc, t);
     for (const f of floats) f.t += dt;
     floats = floats.filter((f) => { if (f.t > 1.1) { f.el.remove(); return false; } return true; });
     renderer.render(scene, camera);
+    torchFx.off();
     placeHud();
   }
   requestAnimationFrame(tick);

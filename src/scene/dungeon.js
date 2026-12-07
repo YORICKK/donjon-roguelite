@@ -9,6 +9,7 @@ import { Fx } from './fx.js';
 import { getTheme, ROOM_DRESSING } from '../data/themes.js';
 import { ITEMS } from '../data/items.js';
 import { CLASSES } from '../data/classes.js';
+import { createFakeLights, createGlowMaterial, buildGlowPoints, buildDebris, createMist, STONE_MATERIALS } from './ambience.js';
 
 const SPACING = 20; // distance entre centres de salles
 
@@ -46,12 +47,13 @@ export function createDungeonScene(canvas) {
   const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 120);
   const world = new THREE.Group();
   scene.add(world);
-  scene.add(new THREE.HemisphereLight(0x8899bb, 0x221811, 0.7));
+  // ambiance froide et plus basse : la chaleur vient des torches (contraste chaud/froid)
+  scene.add(new THREE.HemisphereLight(0x7088b8, 0x1c140e, 0.5));
   const fill = new THREE.PointLight(0xffe2c0, 6, 12, 1.5); // lumière portée par le groupe
   camera.add(fill);
   scene.add(camera);
   // Lumière principale qui suit la salle courante et projette les ombres des personnages
-  const keyLight = new THREE.SpotLight(0xffd9a8, 24, 26, 0.85, 0.6, 1.2);
+  const keyLight = new THREE.SpotLight(0xffd9a8, 22, 26, 0.62, 0.85, 1.2);
   keyLight.castShadow = !isTouch;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.bias = -0.0005;
@@ -76,6 +78,33 @@ export function createDungeonScene(canvas) {
     return l;
   });
   const tmpV = new THREE.Vector3();
+
+  // Torches factices (calculées dans le shader des matériaux du kit), flammes en sprites, brume au sol
+  const torchFx = createFakeLights(isTouch ? 6 : 8);
+  const glowMat = createGlowMaterial();
+  const mist = createMist();
+  scene.add(mist);
+  const debrisMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+  torchFx.patch(debrisMat, false);
+  debrisMat.userData.kit = glowMat.userData.kit = true; // partagés : clear() ne les libère pas
+  const fkFocus = new THREE.Vector3();
+  const fkList = [];
+  function updateTorchFx(t) {
+    fkList.length = 0;
+    rooms.forEach((r, i) => { if (Math.abs(i - current) <= 1) for (const s of r.fk) fkList.push(s); });
+    // les sources devant la caméra (là où l'on regarde) d'abord
+    fkFocus.set(0, 1.5, camera.position.z - 5);
+    for (const s of fkList) s.d = s.pos.distanceToSquared(fkFocus);
+    fkList.sort((a, b) => a.d - b.d);
+    torchFx.set(fkList, t);
+    torchFx.uniforms.uFkVig.value = 0.6;
+    glowMat.uniforms.uTime.value = t;
+    if (mist.visible) {
+      mist.position.set(0, mist.userData.y, camera.position.z - 9);
+      mist.material.uniforms.uTime.value = t;
+    }
+  }
+
   function updateLightPool() {
     const cands = [];
     rooms.forEach((r, i) => {
@@ -140,6 +169,11 @@ export function createDungeonScene(canvas) {
       camera.clearViewOffset();
     }
     camera.updateProjectionMatrix();
+    // taille des sprites de flamme : pixels par mètre à 1 m de distance
+    const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+    torchFx.uniforms.uFkRes.value.copy(buf);
+    const full = camera.view?.enabled ? camera.view.fullHeight / camera.view.height : 1;
+    glowMat.uniforms.uScale.value = (buf.y * full) / (2 * Math.tan((camera.fov * Math.PI) / 360));
   }
   window.addEventListener('resize', resize);
   resize();
@@ -412,7 +446,12 @@ export function createDungeonScene(canvas) {
   let kit = null;
   let lastBuild = null;
   loadKit()
-    .then((k) => { kit = k; if (lastBuild) { const keep = current; build(...lastBuild); jumpTo(keep); } partyKey = ''; setParty(lastMembers); })
+    .then((k) => {
+      kit = k;
+      for (const piece of Object.values(k.pieces)) piece.traverse((o) => {
+        if (o.isMesh && o.material?.isMeshStandardMaterial) torchFx.patch(o.material, STONE_MATERIALS.has(o.material.name));
+      });
+      if (lastBuild) { const keep = current; build(...lastBuild); jumpTo(keep); } partyKey = ''; setParty(lastMembers); })
     .catch((e) => console.warn('Kit 3D indisponible, rendu simplifié :', e));
 
   function jumpTo(i) {
@@ -426,7 +465,18 @@ export function createDungeonScene(canvas) {
 
   // Coque d'une salle (sol, murs, arches, piliers, torches, couloir, décor) avec le kit Blender,
   // habillée selon le biome du niveau (src/data/themes.js) et le type de salle.
+  // Tout le décor fixe passe par Batch (une instance par pièce et par salle) : peu d'appels de dessin.
   const ALIGNED = new Set(['sarcophagus', 'coffin', 'minecart']); // posés dans l'axe du mur
+  // Décor qui éclaire : hauteur de la lueur, taille du halo, couleur (sinon celle des torches), portée de la torche factice
+  const DECOR_GLOW = {
+    brazier: { y: 1.3, size: 2.2, flame: 0.75, range: 4.5, intensity: 1.3, mat: 'M_PurpleFlame' },
+    candles: { y: 0.45, size: 1.1, color: 0xffb25a, range: 2.8, intensity: 0.9 },
+    crystal_blue: { y: 0.6, size: 2.0, color: 0x58c8ff, range: 3.4, intensity: 0.9, still: true },
+    crystal_purple: { y: 0.7, size: 2.0, color: 0xb070ff, range: 3.4, intensity: 0.9, still: true },
+    minecart: { y: 1.05, size: 1.8, color: 0x58c8ff, range: 3, intensity: 0.7, still: true },
+    giant_clam: { y: 0.45, size: 1.4, color: 0xbff4ff, range: 2.6, intensity: 0.6, still: true },
+    coral: { y: 0.7, size: 1.4, color: 0xff7ab0, range: 2.4, intensity: 0.45, still: true },
+  };
   function shellKit(g, def, i, W, D, corridorLen, pal, theme) {
     tintKit(kit, pal);
     const B = new Batch(kit);
@@ -434,6 +484,10 @@ export function createDungeonScene(canvas) {
     const pick = (list) => list[Math.floor(rnd() * list.length)];
     const door = 3;
     const floaters = [];
+    const lights = []; // torches factices : { pos, color, range, intensity }
+    const glows = []; // flammes et halos (sprites)
+    const torchColor = new THREE.Color(pal.torch);
+    const amb = theme.ambience || {};
     for (let x = -W / 2 + 1; x < W / 2; x += 2) {
       for (let z = -D / 2 + 1; z < D / 2; z += 2) B.add(pick(theme.floors), [x, 0, z], Math.floor(rnd() * 4) * Math.PI / 2);
     }
@@ -447,11 +501,12 @@ export function createDungeonScene(canvas) {
         B.add(pick(theme.walls), [ax + (bx - ax) * t, 0, az + (bz - az) * t], rot, [L / n / 2, 1, 1]);
       }
     };
-    for (const z of [-D / 2, D / 2]) {
-      run(-W / 2, z, -door / 2, z);
-      run(door / 2, z, W / 2, z);
-      B.add('door_arch', [0, 0, z]);
-    }
+    // Mur du fond (devant la caméra) avec sa porte. Le mur de l'entrée, derrière la caméra, n'est jamais vu
+    // (elle regarde toujours vers -Z) : seule son arche reste, aperçue au bout du couloir depuis la salle d'avant.
+    run(-W / 2, -D / 2, -door / 2, -D / 2);
+    run(door / 2, -D / 2, W / 2, -D / 2);
+    B.add('door_arch', [0, 0, -D / 2]);
+    if (i > 0) B.add('door_arch', [0, 0, D / 2]);
     run(-W / 2, D / 2, -W / 2, -D / 2);
     run(W / 2, D / 2, W / 2, -D / 2);
     for (let p = 0; p < def.shape.pillars; p++) {
@@ -460,6 +515,17 @@ export function createDungeonScene(canvas) {
     if (theme.rails && rnd() < 0.55) {
       for (let z = -D / 2 + 1; z < D / 2; z += 2) B.add('rails', [0.0, 0.01, z]);
     }
+
+    // Torche murale : support instancié, flamme et halo en sprites, flaque de lumière factice sur le mur
+    const torch = (x, z, side) => {
+      B.add('torch', [x, 2.1, z], side < 0 ? -Math.PI / 2 : Math.PI / 2);
+      const fx = x - side * 0.36;
+      const phase = rnd() * 6;
+      glows.push({ pos: [fx, 2.9, z], color: pal.torch, size: 0.62, kind: 1, phase });
+      glows.push({ pos: [fx, 2.88, z], color: pal.torch, size: 2.4, kind: 0, phase });
+      for (let k = 0; k < (isTouch ? 2 : 3); k++) glows.push({ pos: [fx, 2.98, z], color: pal.torch, size: 0.05, kind: 2, phase: rnd() * 40 });
+      lights.push({ pos: [fx - side * 0.2, 2.75, z], color: torchColor, range: 6, intensity: 2.4, phase });
+    };
 
     if (corridorLen > 0) {
       const z0 = -D / 2, z1 = -D / 2 - corridorLen;
@@ -472,40 +538,43 @@ export function createDungeonScene(canvas) {
       }
       run(-door / 2 - 0.3, z0, -door / 2 - 0.3, z1);
       run(door / 2 + 0.3, z0, door / 2 + 0.3, z1);
+      // une torche au milieu du couloir, côté alterné : le chemin vers la salle suivante reste éclairé
+      if (corridorLen > 5) {
+        const side = i % 2 ? 1 : -1;
+        torch(side * (door / 2), (z0 + z1) / 2, side);
+      }
     }
-    B.flush(g);
 
-    const place = (name, x, z, rotY = 0, y = 0, scale = 1) => {
-      if (!kit.pieces[name]) return null;
-      const p = cloneProp(kit, name);
-      p.position.set(x, y, z);
-      p.rotation.y = rotY;
-      if (scale !== 1) p.scale.setScalar(scale);
-      p.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-      g.add(p);
-      return p;
-    };
-
-    // Torches murales avec flamme
-    const flameMat = new THREE.MeshBasicMaterial({ color: pal.torch });
-    const flameGeo = new THREE.ConeGeometry(0.09, 0.28, 5);
+    // Torches murales
     const torchZ = [];
     for (let t = 0; t < def.shape.torches; t++) {
       const left = t % 2 === 0;
       const z = -D / 2 + ((t >> 1) + 1) * (D / 3);
       torchZ.push(z);
-      const torch = place('torch', left ? -W / 2 + 0.3 : W / 2 - 0.3, z, left ? -Math.PI / 2 : Math.PI / 2, 2.1);
-      const flame = new THREE.Mesh(flameGeo, flameMat);
-      flame.position.set(0, 0.72, -0.36);
-      torch?.add(flame);
+      torch(left ? -W / 2 + 0.3 : W / 2 - 0.3, z, left ? -1 : 1);
     }
+
+    // décor fixe ; s'il éclaire (brasero, bougies, cristaux), il reçoit un halo et une torche factice
+    const deco = (name, x, z, rotY = 0, y = 0, scale = 1) => {
+      if (!kit.pieces[name]) return;
+      B.add(name, [x, y, z], rotY, [scale, scale, scale]);
+      const gl = DECOR_GLOW[name];
+      if (!gl) return;
+      const emissive = gl.mat && kit.materials[gl.mat]?.emissive;
+      const color = gl.color ?? (emissive ? emissive.getHex() : pal.torch);
+      const phase = rnd() * 6;
+      const gy = y + gl.y * scale;
+      if (gl.flame) glows.push({ pos: [x, gy + 0.1, z], color, size: gl.flame, kind: 1, phase });
+      glows.push({ pos: [x, gy, z], color, size: gl.size * scale, kind: 0, phase });
+      lights.push({ pos: [x, gy + 0.2, z], color: new THREE.Color(color), range: gl.range, intensity: gl.intensity, phase, flicker: !gl.still });
+    };
 
     // Étais de mine le long des murs latéraux
     if (theme.supports) {
       for (const sx of [-1, 1]) {
         for (let z = -D / 2 + 1.2; z < D / 2 - 0.8; z += 3.2) {
           if (torchZ.some((tz) => Math.abs(tz - z) < 0.6)) continue;
-          place(theme.supports, sx * (W / 2 - 0.3), z, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
+          deco(theme.supports, sx * (W / 2 - 0.3), z, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
       }
     }
@@ -516,7 +585,7 @@ export function createDungeonScene(canvas) {
       const name = pick(theme.alongWalls);
       const z = -D / 2 + 1.5 + rnd() * 0.6;
       const aligned = ALIGNED.has(name);
-      place(name, sx * (W / 2 - (aligned ? 1.0 : 0.75)), z, aligned ? 0 : (sx < 0 ? Math.PI / 2 : -Math.PI / 2));
+      deco(name, sx * (W / 2 - (aligned ? 1.0 : 0.75)), z, aligned ? 0 : (sx < 0 ? Math.PI / 2 : -Math.PI / 2));
     }
 
     // Décor selon le type de salle (lits de camp, râteliers, table…)
@@ -524,43 +593,64 @@ export function createDungeonScene(canvas) {
     const slots = [[-(door / 2 + 1.4), -D / 2 + 0.55, 0], [door / 2 + 1.4, -D / 2 + 0.55, 0], [-(W / 2 - 1.6), 0.6, Math.PI / 2], [W / 2 - 1.6, 0.6, -Math.PI / 2]];
     dressing.forEach((name, k) => {
       const [x, z, r] = slots[k % slots.length];
-      if (name === 'bedroll') place(name, x * 0.8, z + 2.2, r + 0.3);
-      else place(name, x, z, r);
+      if (name === 'bedroll') deco(name, x * 0.8, z + 2.2, r + 0.3);
+      else deco(name, x, z, r);
     });
 
     // Petit décor dans les coins (le centre reste libre pour l'événement)
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       if (rnd() < 0.3) continue;
       const name = pick(theme.corners);
-      const p = place(name, sx * (W / 2 - 1.1 - rnd() * 0.4), sz * (D / 2 - 1.3 - rnd() * 0.5), rnd() * Math.PI * 2);
-      if (name === 'crate' && p && rnd() < 0.5) place('crate', p.position.x, p.position.z, rnd() * Math.PI, 0.8, 0.8);
+      const x = sx * (W / 2 - 1.1 - rnd() * 0.4), z = sz * (D / 2 - 1.3 - rnd() * 0.5);
+      deco(name, x, z, rnd() * Math.PI * 2);
+      if (name === 'crate' && rnd() < 0.5) deco('crate', x, z, rnd() * Math.PI, 0.8, 0.8);
     }
 
-    // Toiles d'araignée dans les angles du plafond
+    // Toiles d'araignée dans les angles du plafond (le coin côté caméra n'est jamais vu)
     for (const name of theme.ceilingCorners || []) {
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        if (rnd() < 0.4) continue;
+        if (sz > 0 || rnd() < 0.4) continue;
         const rot = Math.atan2(-sx, -sz) - Math.atan2(1, -1);
-        place(name, sx * (W / 2 - 0.32), sz * (D / 2 - 0.32), rot, 3.75, 1 + rnd() * 0.6);
+        deco(name, sx * (W / 2 - 0.32), sz * (D / 2 - 0.32), rot, 3.75, 1 + rnd() * 0.6);
       }
     }
 
-    // Pierres runiques flottantes
+    // Pierres runiques flottantes (animées : copies individuelles)
     for (const name of theme.floating || []) {
       for (let k = 0; k < 3; k++) {
-        const p = place(name, (rnd() - 0.5) * (W - 3), -D / 2 + 1 + rnd() * (D - 3), rnd() * 6, 1.6 + rnd() * 1.4);
-        if (p) floaters.push({ obj: p, y: p.position.y, phase: rnd() * 6, spin: 0.2 + rnd() * 0.4 });
+        if (!kit.pieces[name]) continue;
+        const p = cloneProp(kit, name);
+        p.position.set((rnd() - 0.5) * (W - 3), 1.6 + rnd() * 1.4, -D / 2 + 1 + rnd() * (D - 3));
+        p.rotation.y = rnd() * 6;
+        g.add(p);
+        floaters.push({ obj: p, y: p.position.y, phase: rnd() * 6, spin: 0.2 + rnd() * 0.4 });
       }
     }
 
     if (theme.banner) {
       for (const sx of [-1, 1]) {
         if (rnd() < 0.5) continue;
-        const b = place('banner', sx * Math.min(W / 2 - 1, 3), -D / 2 + 0.36, 0, 3.5);
-        b?.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+        deco('banner', sx * Math.min(W / 2 - 1, 3), -D / 2 + 0.36, 0, 3.5);
       }
     }
-    return floaters;
+    B.flush(g);
+
+    // Cailloux le long des murs, champignons lumineux, plafond et ses poutres : une seule géométrie, un appel de dessin.
+    // Le plafond (une dalle sombre) remplace le vide noir du haut de l'image et reçoit la lueur des torches.
+    const deb = buildDebris({
+      W, D, rnd, stone: new THREE.Color(pal.floor).multiplyScalar(1.5),
+      count: Math.round((amb.debris ?? 30) * (isTouch ? 0.7 : 1)),
+      mushrooms: amb.mushrooms && { ...amb.mushrooms, clusters: isTouch ? 2 : 3 },
+      ceiling: { color: new THREE.Color(pal.wall).multiplyScalar(0.3), y: WALL_H - 0.02 },
+      beams: amb.beams && { color: amb.beams === 'stone' ? new THREE.Color(pal.wall).multiplyScalar(0.5) : new THREE.Color(0x3a2616), y: WALL_H },
+    });
+    if (deb.geometry) {
+      const m = new THREE.Mesh(deb.geometry, debrisMat);
+      m.receiveShadow = true;
+      g.add(m);
+    }
+    glows.push(...deb.glows);
+    return { floaters, lights, glows };
   }
 
   // ---------- Particules d'ambiance (poussière, étincelles), centrées sur la caméra ----------
@@ -608,6 +698,15 @@ export function createDungeonScene(canvas) {
     scene.fog = new THREE.Fog(pal.fog, theme.fog[0], theme.fog[1]);
     setAmbient(theme);
     keyLight.color.set(pal.torch).lerp(new THREE.Color(0xffffff), 0.55);
+    const amb = theme.ambience || {};
+    torchFx.uniforms.uFkMoss.value.set(...new THREE.Color(amb.moss?.[0] ?? 0).toArray(), amb.moss?.[1] ?? 0);
+    mist.visible = !!amb.mist;
+    if (amb.mist) {
+      mist.material.uniforms.uColor.value.set(amb.mist[0]);
+      mist.material.uniforms.uOpacity.value = amb.mist[1] * 1.6;
+      mist.userData.y = 0.35;
+    }
+    for (const u of [glowMat.uniforms, mist.material.uniforms]) { u.uFogNear.value = theme.fog[0]; u.uFogFar.value = theme.fog[1]; }
     const floorMat = mat(pal.floor);
     const wallMat = mat(pal.wall);
 
@@ -622,8 +721,8 @@ export function createDungeonScene(canvas) {
 
       const nextDef = roomDefs[i + 1];
       const nextD = nextDef ? (nextDef.type === 'boss' ? nextDef.shape.d + 3 : nextDef.shape.d) : 0;
-      let floaters = [];
-      if (kit) floaters = shellKit(g, def, i, W, D, nextDef ? SPACING - D / 2 - nextD / 2 : 0, pal, theme);
+      let floaters = [], lights = [], glows = [];
+      if (kit) ({ floaters, lights, glows } = shellKit(g, def, i, W, D, nextDef ? SPACING - D / 2 - nextD / 2 : 0, pal, theme));
       else {
       // Sol en dalles légèrement irrégulières
       const tiles = new THREE.Group();
@@ -693,10 +792,18 @@ export function createDungeonScene(canvas) {
 
       const props = buildProps(def, mat, kit);
       g.add(props.group);
+      // feu de camp : grande flamme et lueur chaude au sol
+      if (kit && def.type === 'rest') {
+        glows.push({ pos: [0, 0.8, -1.8], color: 0xff8a3a, size: 1.5, kind: 1 }, { pos: [0, 0.7, -1.8], color: 0xff7a2a, size: 4.5, kind: 0 });
+        for (let k = 0; k < 8; k++) glows.push({ pos: [(k % 3 - 1) * 0.2, 0.9, -1.8 + ((k % 2) - 0.5) * 0.3], color: 0xff9a40, size: 0.07, kind: 2, phase: k * 5.3 });
+        lights.push({ pos: [0, 1.0, -1.8], color: new THREE.Color(0xff8833), range: 6, intensity: 1.6, phase: 1 });
+      }
+      if (glows.length) g.add(buildGlowPoints(glows, glowMat));
       world.add(g);
       const fakes = [];
       g.traverse((o) => { if (o.isFakeLight) fakes.push(o); });
-      rooms.push({ def, group: g, light, props, D, floaters, fakes });
+      const fk = lights.map((l) => ({ ...l, pos: new THREE.Vector3(...l.pos).add(g.position), phase: l.phase ?? i, d: 0 }));
+      rooms.push({ def, group: g, light, props, D, floaters, fakes, fk });
     });
 
     current = 0;
@@ -712,7 +819,7 @@ export function createDungeonScene(canvas) {
   }
 
   function updateLights() {
-    rooms.forEach((r, i) => { r.light.intensity = Math.abs(i - current) <= 1 ? (i === current ? 16 : 6) : 0; });
+    rooms.forEach((r, i) => { r.light.intensity = Math.abs(i - current) <= 1 ? (i === current ? 11 : 5) : 0; });
   }
 
   function goToRoom(i) {
@@ -785,12 +892,14 @@ export function createDungeonScene(canvas) {
 
     rooms.forEach((r, i) => {
       if (Math.abs(i - current) > 1) return;
-      r.light.intensity = (i === current ? 16 : 6) * (0.9 + Math.sin(t * 9 + i) * 0.05 + Math.sin(t * 23) * 0.03);
+      r.light.intensity = (i === current ? 11 : 5) * (0.9 + Math.sin(t * 9 + i) * 0.05 + Math.sin(t * 23) * 0.03);
       animateProps(r.props, t, dt);
       for (const f of r.floaters) { f.obj.position.y = f.y + Math.sin(t * 0.8 + f.phase) * 0.18; f.obj.rotation.y += f.spin * dt; }
     });
     updateLightPool();
+    updateTorchFx(t);
     renderer.render(scene, camera);
+    torchFx.off();
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
